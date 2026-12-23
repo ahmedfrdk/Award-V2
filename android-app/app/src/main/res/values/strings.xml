@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">أوراد</string>
+    <string name="channel_adhan_name">أذان الصلاة</string>
+    <string name="channel_adhan_desc">تنبيهات الأذان الكاملة ومنبه الصلاة</string>
+    <string name="channel_prayer_silent_name">إشعارات الصلاة الصامتة</string>
+    <string name="channel_prayer_silent_desc">إشعارات دخول وقت الصلاة بدون صوت أذان</string>
+    <string name="channel_reminders_name">تذكيرات الأوراد والأذكار</string>
+    <string name="channel_reminders_desc">تذكيرات يومية مخصصة للقرآن والأذكار والحديث</string>
+    <string name="channel_playback_name">تشغيل صوت الأذان</string>
+    <string name="channel_playback_desc">إشعار نشط أثناء تشغيل صوت الأذان مع زر الإيقاف</string>
+    <string name="widget_next_prayer_label">أوراد — الصلاة القادمة</string>
+    <string name="widget_next_prayer_desc">يعرض التاريخ الهجري وموعد الصلاة القادمة دون اتصال بالإنترنت</string>
+    <string name="widget_set_city">اضغط لتحديد مدينتك</string>
+</resources>

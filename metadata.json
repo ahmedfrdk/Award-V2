@@ -1,0 +1,7 @@
+{
+  "name": "أوراد - Awrad",
+  "description": "رفيقك اليومي للقرآن الكريم، الحديث الشريف، الأذكار، المسبحة الإلكترونية، ومواقيت الصلاة.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
