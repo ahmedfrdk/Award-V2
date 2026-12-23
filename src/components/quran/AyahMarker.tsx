@@ -8,37 +8,51 @@ interface AyahMarkerProps {
   noteColor?: string;
 }
 
+/**
+ * Ornate octagonal Islamic star rosette modeled on printed Dar Al-Maarifah
+ * & Madinah Mushaf verse markers.
+ */
 export const AyahMarker: React.FC<AyahMarkerProps> = ({
   number,
   color,
   hasNote = false,
   noteColor,
 }) => {
-  const stroke = hasNote && noteColor ? noteColor : color;
+  const outerStroke = hasNote && noteColor ? noteColor : color;
   const digits = toArabicDigits(number);
-  const fontSize = digits.length >= 3 ? 8.5 : digits.length === 2 ? 10 : 11.5;
+  const fontSize = digits.length >= 3 ? 9 : digits.length === 2 ? 10.5 : 12;
 
   return (
     <span
-      className="inline-flex items-center justify-center align-middle mx-1 select-none"
-      style={{ width: '1.15em', height: '1.15em' }}
+      className="inline-flex items-center justify-center align-middle ms-[0.12em] me-[0.06em] select-none"
+      style={{ width: '1.18em', height: '1.18em' }}
       aria-label={`آية ${number}`}
     >
       <svg viewBox="0 0 36 36" className="w-full h-full overflow-visible">
+        {/* Outer pointed 8-lobe medallion */}
         <path
-          d="M18 2 L22 7 L28.5 7.5 L29 14 L34 18 L29 22 L28.5 28.5 L22 29 L18 34 L14 29 L7.5 28.5 L7 22 L2 18 L7 14 L7.5 7.5 L14 7 Z"
+          d="M18 1.5 L21.8 6.8 L28.4 5.8 L29.2 12.2 L34.5 18 L29.2 23.8 L28.4 30.2 L21.8 29.2 L18 34.5 L14.2 29.2 L7.6 30.2 L6.8 23.8 L1.5 18 L6.8 12.2 L7.6 5.8 L14.2 6.8 Z"
           fill="none"
-          stroke={stroke}
-          strokeWidth="1.6"
+          stroke={outerStroke}
+          strokeWidth="1.65"
           strokeLinejoin="round"
         />
-        <circle cx="18" cy="18" r="10.5" fill="none" stroke={stroke} strokeWidth="0.9" opacity="0.65" />
+        {/* Inner fine octagonal ring */}
+        <circle
+          cx="18"
+          cy="18"
+          r="9.8"
+          fill="none"
+          stroke={outerStroke}
+          strokeWidth="0.95"
+          opacity="0.72"
+        />
         <text
           x="18"
-          y="18.6"
+          y="18.7"
           textAnchor="middle"
           dominantBaseline="central"
-          fill={stroke}
+          fill={hasNote && noteColor ? noteColor : 'currentColor'}
           fontFamily="Amiri, serif"
           fontWeight="700"
           fontSize={fontSize}

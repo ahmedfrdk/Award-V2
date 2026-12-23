@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
-  BookOpen,
   BookOpenText,
   CheckCircle2,
   Download,
   Headphones,
   Highlighter,
   Loader2,
+  Palette,
   Pause,
   Play,
   Search,
@@ -49,7 +49,7 @@ interface VerseHit {
 }
 
 export const QuranScreen: React.FC<QuranScreenProps> = ({ onBack, onNavigate }) => {
-  const { wirdDailyGoal, setQuranReadingMode } = useSettings();
+  const { wirdDailyGoal, setQuranReadingMode, setTajweedEnabled } = useSettings();
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<QuranHubTab>('surahs');
@@ -224,11 +224,11 @@ export const QuranScreen: React.FC<QuranScreenProps> = ({ onBack, onNavigate }) 
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <div className="lg:col-span-7 flex flex-col justify-between gap-4">
             <div>
-              <h1 className="hidden lg:block font-amiri font-bold text-4xl text-[var(--ink)]">
+              <h1 className="hidden lg:block font-amiri font-bold text-4xl leading-[1.35] text-[var(--ink)]">
                 القرآن الكريم
               </h1>
-              <p className="text-sm text-[var(--ink-muted)] mt-1">
-                114 سورة · 604 صفحات · {UNIFIED_RECITERS.length} قارئاً موحداً للسور والآيات · وضع المصحف الحقيقي والتجويد الملوّن.
+              <p className="text-sm text-[var(--ink-muted)] mt-2">
+                مصحف المدينة العادي (افتراضي) ومصحف التجويد الملوّن · 114 سورة · {UNIFIED_RECITERS.length} قارئاً موحداً.
               </p>
             </div>
 
@@ -258,37 +258,39 @@ export const QuranScreen: React.FC<QuranScreenProps> = ({ onBack, onNavigate }) 
           {/* Resume Reading Card */}
           <div className="lg:col-span-5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs font-medium text-[var(--brass)]">استكمل من حيث توقفت</div>
-                <div className="font-tajawal font-bold text-xl mt-1">
+                <div className="font-tajawal font-bold text-xl mt-1 whitespace-nowrap">
                   سورة {lastSurah.arabicName}
                 </div>
-                <div className="text-xs text-[var(--ink-muted)] mt-1 tabular-nums">
+                <div className="text-xs text-[var(--ink-muted)] mt-1 tabular-nums whitespace-nowrap">
                   صفحة {lastPage} من {TOTAL_QURAN_PAGES} · {khatm.percent}% من الختمة
                 </div>
               </div>
-              <div className="flex flex-col gap-1.5 shrink-0">
+              <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2 shrink-0 self-center">
                 <button
                   type="button"
                   onClick={() => {
+                    setTajweedEnabled(false);
                     setQuranReadingMode('book');
                     onNavigate({ name: 'quran-read', initialPage: lastPage, isWirdMode: true });
                   }}
-                  className="h-9 px-3.5 rounded-xl bg-[var(--primary)] text-white dark:text-[#0B1210] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  className="h-10 px-4 rounded-xl bg-[var(--primary)] text-white dark:text-[#0B1210] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer whitespace-nowrap"
                 >
                   <BookOpenText className="w-4 h-4" />
-                  <span>المصحف الحقيقي</span>
+                  <span>المصحف العادي</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setQuranReadingMode('mushaf');
+                    setTajweedEnabled(true);
+                    setQuranReadingMode('book');
                     onNavigate({ name: 'quran-read', initialPage: lastPage, isWirdMode: true });
                   }}
-                  className="h-8 px-3.5 rounded-xl border border-[var(--line)] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[var(--surface-muted)] cursor-pointer whitespace-nowrap"
+                  className="h-10 px-4 rounded-xl border border-[#0E723B]/45 bg-[#0E723B]/10 text-[#0E723B] dark:border-[#4ADE80]/40 dark:bg-[#0E723B]/25 dark:text-[#7CEAA4] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer whitespace-nowrap"
                 >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>صفحة متصلة</span>
+                  <Palette className="w-4 h-4" />
+                  <span>مصحف التجويد</span>
                 </button>
               </div>
             </div>

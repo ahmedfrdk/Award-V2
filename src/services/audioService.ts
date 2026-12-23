@@ -12,6 +12,7 @@ import {
   parseQdcTimestamps,
 } from '../utils/audioTiming';
 import { idbDelete, idbGet, idbGetAllKeys, idbSet, STORES, storageService } from './storageService';
+import { getSurahById } from '../data/surahsData';
 
 /**
  * Both exports intentionally point to the EXACT SAME 29 verified reciters so that
@@ -532,6 +533,7 @@ class AudioService {
     this.currentSurah = surah;
     this.currentAyah = ayah;
     this.isAyahPlayback = true;
+    this.showPlayer = true;
     this.isLoading = true;
     this.isOfflineSource = false;
     this.offlineSourceKind = null;
@@ -698,6 +700,16 @@ class AudioService {
   }
 
   async playNext() {
+    if (this.isAyahPlayback && this.currentSurah !== null && this.currentAyah !== null) {
+      const surahMeta = getSurahById(this.currentSurah);
+      if (this.currentAyah < surahMeta.verseCount) {
+        await this.playAyah(this.currentSurah, this.currentAyah + 1, this.repeatTarget);
+      } else {
+        const nextSurah = this.currentSurah >= 114 ? 1 : this.currentSurah + 1;
+        await this.playAyah(nextSurah, 1, this.repeatTarget);
+      }
+      return;
+    }
     if (this.playlist.length > 0) {
       this.currentIndex = (this.currentIndex + 1) % this.playlist.length;
       await this.playSurah(this.playlist[this.currentIndex], true);
@@ -708,6 +720,16 @@ class AudioService {
   }
 
   async playPrevious() {
+    if (this.isAyahPlayback && this.currentSurah !== null && this.currentAyah !== null) {
+      if (this.currentAyah > 1) {
+        await this.playAyah(this.currentSurah, this.currentAyah - 1, this.repeatTarget);
+      } else {
+        const prevSurah = this.currentSurah <= 1 ? 114 : this.currentSurah - 1;
+        const prevMeta = getSurahById(prevSurah);
+        await this.playAyah(prevSurah, prevMeta.verseCount, this.repeatTarget);
+      }
+      return;
+    }
     if (this.playlist.length > 0) {
       this.currentIndex = (this.currentIndex - 1 + this.playlist.length) % this.playlist.length;
       await this.playSurah(this.playlist[this.currentIndex], true);
@@ -754,6 +776,7 @@ class AudioService {
     this.revokeObjectUrl();
     this.currentSurah = null;
     this.currentAyah = null;
+    this.isAyahPlayback = false;
     this.isOfflineSource = false;
     this.offlineSourceKind = null;
     this.showPlayer = false;

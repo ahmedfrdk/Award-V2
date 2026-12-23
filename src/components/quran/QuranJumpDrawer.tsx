@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Search, X } from 'lucide-react';
 import { QuranBookmark } from '../../types/models';
 import { SURAHS_DATA, getSurahNameArabic } from '../../data/surahsData';
@@ -27,6 +27,20 @@ export const QuranJumpDrawer: React.FC<QuranJumpDrawerProps> = ({
   const [tab, setTab] = useState<JumpTab>('surah');
   const [query, setQuery] = useState('');
   const [sliderPage, setSliderPage] = useState(currentPage);
+  const [pageInput, setPageInput] = useState(String(currentPage));
+
+  useEffect(() => {
+    if (open) {
+      setSliderPage(currentPage);
+      setPageInput(String(currentPage));
+    }
+  }, [open, currentPage]);
+
+  const handleJumpPage = (rawPage: number) => {
+    const safe = Math.max(1, Math.min(TOTAL_QURAN_PAGES, Math.round(rawPage)));
+    onJump(safe);
+    onClose();
+  };
 
   const filteredSurahs = useMemo(() => {
     const q = normalizeArabic(query);
@@ -62,35 +76,58 @@ export const QuranJumpDrawer: React.FC<QuranJumpDrawerProps> = ({
           </button>
         </div>
 
-        {/* Page Slider */}
-        <div className="px-5 py-4 border-b border-[var(--line)] space-y-2">
+        {/* Page Slider + Direct Number Input */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = parseInt(pageInput, 10);
+            handleJumpPage(Number.isFinite(parsed) ? parsed : sliderPage);
+          }}
+          className="px-5 py-4 border-b border-[var(--line)] space-y-2.5"
+        >
           <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
-            <span>الانتقال إلى صفحة</span>
+            <span>الانتقال المباشر إلى صفحة</span>
             <span className="font-bold text-[var(--ink)] tabular-nums">
               {toArabicDigits(sliderPage)} / {toArabicDigits(TOTAL_QURAN_PAGES)}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={1}
+            max={TOTAL_QURAN_PAGES}
+            value={sliderPage}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              setSliderPage(val);
+              setPageInput(String(val));
+            }}
+            className="w-full accent-[var(--primary)] cursor-pointer"
+          />
+          <div className="flex items-center gap-2">
             <input
-              type="range"
+              type="number"
               min={1}
               max={TOTAL_QURAN_PAGES}
-              value={sliderPage}
-              onChange={(e) => setSliderPage(Number(e.target.value))}
-              className="flex-1 accent-[var(--primary)] cursor-pointer"
+              inputMode="numeric"
+              aria-label="رقم الصفحة"
+              value={pageInput}
+              onChange={(e) => {
+                setPageInput(e.target.value);
+                const parsed = parseInt(e.target.value, 10);
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= TOTAL_QURAN_PAGES) {
+                  setSliderPage(parsed);
+                }
+              }}
+              className="w-24 h-8 px-2.5 rounded-lg border border-[var(--line)] bg-[var(--canvas)] text-xs font-bold tabular-nums text-center focus:outline-none focus:border-[var(--primary)]"
             />
             <button
-              type="button"
-              onClick={() => {
-                onJump(sliderPage);
-                onClose();
-              }}
-              className="h-8 px-3 rounded-lg bg-[var(--primary)] text-white dark:text-[#0B1210] text-xs font-bold cursor-pointer whitespace-nowrap"
+              type="submit"
+              className="flex-1 h-8 px-3 rounded-lg bg-[var(--primary)] text-white dark:text-[#0B1210] text-xs font-bold cursor-pointer whitespace-nowrap"
             >
-              انتقال
+              انتقال إلى الصفحة
             </button>
           </div>
-        </div>
+        </form>
 
         {/* Tabs */}
         <div className="px-5 pt-3 flex gap-1 border-b border-[var(--line)]">

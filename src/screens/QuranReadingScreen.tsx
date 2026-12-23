@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlignJustify,
   ArrowRight,
   Bookmark,
-  BookOpen,
   BookOpenText,
   ChevronLeft,
   ChevronRight,
@@ -18,16 +16,17 @@ import { useToast } from '../context/ToastContext';
 import { quranService } from '../services/quranService';
 import { tafsirService } from '../services/tafsirService';
 import { tajweedService } from '../services/tajweedService';
+import { madinahPageService } from '../services/madinahPageService';
 import { audioService, AudioStateSnapshot, getReciterById } from '../services/audioService';
 import { wirdService } from '../services/wirdService';
 import { getPrimarySurahForPage } from '../data/surahsData';
 import { JuzStartEntry, TOTAL_QURAN_PAGES } from '../utils/quranLogic';
 import { toArabicDigits } from '../utils/arabic';
 import { TajweedSegment } from '../utils/tajweed';
-import { QuranMushafView } from '../components/quran/QuranMushafView';
+import { MadinahPageLayout } from '../utils/madinahLayout';
 import { QuranVerseListView } from '../components/quran/QuranVerseListView';
 import { QuranBookView } from '../components/quran/QuranBookView';
-import { QuranSideInspector } from '../components/quran/QuranSideInspector';
+import { AyahActionMenu } from '../components/quran/AyahActionMenu';
 import { QuranJumpDrawer } from '../components/quran/QuranJumpDrawer';
 import { QuranDisplayPopover } from '../components/quran/QuranDisplayPopover';
 import { TajweedLegendModal } from '../components/quran/TajweedLegendModal';
@@ -68,6 +67,9 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
   );
   const [segments, setSegments] = useState<PageSegment[]>([]);
   const [facingSegments, setFacingSegments] = useState<PageSegment[] | null>(null);
+  const [madinahLayouts, setMadinahLayouts] = useState<Map<number, MadinahPageLayout>>(
+    () => new Map()
+  );
   const [loading, setLoading] = useState(true);
   const [tafsirReady, setTafsirReady] = useState(false);
 
@@ -77,6 +79,11 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
   );
   const [tajweedLoading, setTajweedLoading] = useState(false);
   const [tajweedLegendOpen, setTajweedLegendOpen] = useState(false);
+
+  // Track failed tajweed pages so offline users never hit repeated retry/toast loops
+  const failedTajweedPagesRef = useRef<Set<number>>(new Set());
+  // Track consumed focusAyah so changing settings/spread never re-opens the modal
+  const consumedFocusRef = useRef<string | null>(null);
 
   const [selectedAyah, setSelectedAyah] = useState<QuranAyah | null>(null);
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -94,7 +101,8 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
   const [highlights, setHighlights] = useState<HighlightModel[]>(() => wirdService.getAllHighlights());
   const [audioSnap, setAudioSnap] = useState<AudioStateSnapshot>(() => audioService.getSnapshot());
 
-  const isBookMode = quranReadingMode === 'book';
+  // Unified experience: anything other than 'verses' renders the official 15-line Madinah Mushaf
+  const isBookMode = quranReadingMode !== 'verses';
   const isSpreadActive = isBookMode && twoPageSpread && isDesktopWide;
   const rightPageNum = isSpreadActive ? (pageNum % 2 === 1 ? pageNum : Math.max(1, pageNum - 1)) : pageNum;
   const leftPageNum = isSpreadActive && rightPageNum < TOTAL_QURAN_PAGES ? rightPageNum + 1 : null;
@@ -120,7 +128,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
     return () => onFocusModeChange?.(false);
   }, [focusMode, isBookMode, onFocusModeChange]);
 
-  // Load main page (+ facing page when open two-page spread is active)
+  // Load main page (+ facing page in spread) from bundled offline Quran data
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -135,15 +143,20 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
         setFacingSegments(faceSegs);
         setLoading(false);
         wirdService.savePage(pageNum);
+
         if (focusAyah) {
-          const all = [...mainSegs, ...(faceSegs ?? [])];
-          for (const seg of all) {
-            const match = seg.ayahs.find(
-              (a) => a.surahNumber === focusAyah.surah && a.numberInSurah === focusAyah.ayah
-            );
-            if (match) {
-              setSelectedAyah(match);
-              break;
+          const focusKey = `${focusAyah.surah}:${focusAyah.ayah}`;
+          if (consumedFocusRef.current !== focusKey) {
+            const all = [...mainSegs, ...(faceSegs ?? [])];
+            for (const seg of all) {
+              const match = seg.ayahs.find(
+                (a) => a.surahNumber === focusAyah.surah && a.numberInSurah === focusAyah.ayah
+              );
+              if (match) {
+                consumedFocusRef.current = focusKey;
+                setSelectedAyah(match);
+                break;
+              }
             }
           }
         }
@@ -157,13 +170,49 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
     };
   }, [pageNum, rightPageNum, leftPageNum, focusAyah]);
 
-  // Load verified Tajweed markup when toggled on
+  // Load official KFGQPC 15-line Madinah Mushaf page layout & font when in book mode (non-tajweed)
+  useEffect(() => {
+    if (!isBookMode || tajweedEnabled) return;
+    let active = true;
+    const targets = [rightPageNum];
+    if (leftPageNum) targets.push(leftPageNum);
+
+    targets.forEach((p) => {
+      if (madinahLayouts.has(p)) return;
+      madinahPageService
+        .loadPage(p)
+        .then((layout) => {
+          if (!active || !layout) return;
+          setMadinahLayouts((prev) => {
+            if (prev.has(p)) return prev;
+            const next = new Map(prev);
+            next.set(p, layout);
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    });
+
+    // Silently prefetch adjacent pages for instant page turns
+    const neighbors = [rightPageNum + 1, rightPageNum + 2, rightPageNum - 1, rightPageNum - 2].filter(
+      (n) => n >= 1 && n <= TOTAL_QURAN_PAGES && !targets.includes(n)
+    );
+    madinahPageService.prefetch(neighbors);
+
+    return () => {
+      active = false;
+    };
+  }, [isBookMode, tajweedEnabled, rightPageNum, leftPageNum, madinahLayouts]);
+
+  // Load verified Tajweed markup when toggled on (with offline retry guard)
   useEffect(() => {
     if (!tajweedEnabled) return;
     let active = true;
     const pagesToLoad = [rightPageNum];
     if (leftPageNum) pagesToLoad.push(leftPageNum);
-    const missing = pagesToLoad.filter((p) => !tajweedPages.has(p));
+    const missing = pagesToLoad.filter(
+      (p) => !tajweedPages.has(p) && !failedTajweedPagesRef.current.has(p)
+    );
     if (missing.length === 0) return;
 
     setTajweedLoading(true);
@@ -176,12 +225,16 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
           const next = new Map(prev);
           for (const r of results) {
             next.set(r.page, r.map);
+            failedTajweedPagesRef.current.delete(r.page);
           }
           return next;
         });
       })
       .catch(() => {
         if (active) {
+          for (const p of missing) {
+            failedTajweedPagesRef.current.add(p);
+          }
           showToast('تعذر تحميل ألوان التجويد لهذه الصفحة. تحقق من الاتصال بالإنترنت.');
         }
       })
@@ -230,6 +283,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
       else if (e.key === 'ArrowRight') goPrevPage();
       else if (e.key === 'Escape') {
         if (selectedAyah) setSelectedAyah(null);
+        else if (jumpOpen) setJumpOpen(false);
         else if (displayOpen) setDisplayOpen(false);
         else if (tajweedLegendOpen) setTajweedLegendOpen(false);
         else if (focusMode) setFocusMode(false);
@@ -237,7 +291,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [goNextPage, goPrevPage, selectedAyah, displayOpen, tajweedLegendOpen, focusMode]);
+  }, [goNextPage, goPrevPage, selectedAyah, jumpOpen, displayOpen, tajweedLegendOpen, focusMode]);
 
   const highlightsByAyah = useMemo(() => {
     const map = new Map<string, HighlightModel[]>();
@@ -260,14 +314,20 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
       : null;
 
   const handleToggleBookmark = () => {
+    const targetPage = isSpreadActive ? rightPageNum : pageNum;
+    const surah = getPrimarySurahForPage(targetPage);
     const added = wirdService.toggleBookmark({
-      page: pageNum,
-      surahNumber: primarySurah.id,
-      surahName: primarySurah.arabicName,
+      page: targetPage,
+      surahNumber: surah.id,
+      surahName: surah.arabicName,
       juz: currentJuz,
     });
     setBookmarks(wirdService.getBookmarks());
-    showToast(added ? 'تم حفظ العلامة المرجعية' : 'تمت إزالة العلامة المرجعية');
+    showToast(
+      added
+        ? `تم حفظ العلامة المرجعية لصفحة ${toArabicDigits(targetPage)}`
+        : `تمت إزالة العلامة المرجعية من صفحة ${toArabicDigits(targetPage)}`
+    );
   };
 
   const handleLogWirdPage = () => {
@@ -340,10 +400,12 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
 
   const handleToggleTajweed = () => {
     const next = !tajweedEnabled;
-    setTajweedEnabled(next);
     if (next) {
+      // Allow manual re-attempt of previously failed pages when user explicitly toggles back on
+      failedTajweedPagesRef.current.clear();
       showToast('تم تفعيل مصحف التجويد الملوّن');
     }
+    setTajweedEnabled(next);
   };
 
   const progressPct = Math.round((pageNum / TOTAL_QURAN_PAGES) * 100);
@@ -355,7 +417,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
       }`}
       style={{ backgroundColor: focusMode || isBookMode ? paper.bg : 'var(--canvas)' }}
     >
-      {/* TRUE PRINTED FULL-SCREEN MUSHAF MODE (Zero vertical scrolling) */}
+      {/* ONE UNIFIED AUTHENTIC 15-LINE MADINAH MUSHAF */}
       {isBookMode ? (
         <QuranBookView
           pageNum={pageNum}
@@ -363,6 +425,8 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
           leftPageNum={leftPageNum}
           rightSegments={segments}
           leftSegments={facingSegments}
+          rightMadinahLayout={madinahLayouts.get(rightPageNum) ?? null}
+          leftMadinahLayout={leftPageNum ? madinahLayouts.get(leftPageNum) ?? null : null}
           isSpreadActive={isSpreadActive}
           twoPageSpreadPref={twoPageSpread}
           onToggleTwoPageSpread={() => setTwoPageSpread(!twoPageSpread)}
@@ -378,17 +442,19 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
           leftTajweedMap={leftPageNum ? tajweedPages.get(leftPageNum) : undefined}
           onToggleTajweed={handleToggleTajweed}
           onOpenTajweedLegend={() => setTajweedLegendOpen(true)}
+          onOpenJump={() => setJumpOpen(true)}
           onOpenDisplay={() => setDisplayOpen(true)}
+          onLogWirdPage={handleLogWirdPage}
           onSelectAyah={setSelectedAyah}
           onPrevPage={goPrevPage}
           onNextPage={goNextPage}
-          onExitBookMode={() => setQuranReadingMode('mushaf')}
+          onExitBookMode={onBack}
           isBookmarked={(p) => bookmarks.some((b) => b.page === p)}
           onToggleBookmark={handleToggleBookmark}
         />
       ) : (
         <>
-          {/* Slim Reader Toolbar */}
+          {/* Secondary Ayah & Tafsir List Toolbar */}
           <header className="sticky top-0 lg:top-16 z-20 h-14 border-b border-[var(--line)] bg-[var(--canvas)]/95 backdrop-blur-md">
             <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 min-w-0">
@@ -418,41 +484,17 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                {/* Enter True Printed Mushaf Mode */}
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setQuranReadingMode('book')}
-                  title="وضع المصحف الحقيقي (ملء الشاشة)"
-                  className="inline-flex h-9 px-2.5 sm:px-3 rounded-lg bg-[var(--primary)] text-white dark:text-[#0D1311] text-xs font-bold items-center gap-1.5 hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  title="العودة لمصحف المدينة"
+                  className="inline-flex h-9 px-3 rounded-lg bg-[var(--primary)] text-white dark:text-[#0D1311] text-xs font-bold items-center gap-1.5 hover:opacity-90 cursor-pointer whitespace-nowrap"
                 >
                   <BookOpenText className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">مصحف حقيقي</span>
+                  <span className="hidden sm:inline">مصحف المدينة</span>
                 </button>
 
-                {/* Quick toggle between Continuous Mushaf and Verse-by-Verse */}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setQuranReadingMode(quranReadingMode === 'mushaf' ? 'verses' : 'mushaf')
-                  }
-                  title={quranReadingMode === 'mushaf' ? 'وضع آية وتفسير' : 'وضع صفحة متصلة'}
-                  className="hidden md:inline-flex h-9 px-3 rounded-lg border border-[var(--line)] text-xs font-medium items-center gap-1.5 text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer whitespace-nowrap"
-                >
-                  {quranReadingMode === 'mushaf' ? (
-                    <>
-                      <AlignJustify className="w-3.5 h-3.5" />
-                      <span>آية وتفسير</span>
-                    </>
-                  ) : (
-                    <>
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>صفحة متصلة</span>
-                    </>
-                  )}
-                </button>
-
-                {/* Tajweed quick toggle */}
                 <button
                   type="button"
                   onClick={handleToggleTajweed}
@@ -488,7 +530,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
                   type="button"
                   onClick={() => setDisplayOpen(true)}
                   aria-label="إعدادات العرض والخط"
-                  title="الخط والمظهر"
+                  title="المظهر"
                   className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <Type className="w-4 h-4" />
@@ -497,7 +539,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
             </div>
           </header>
 
-          {/* Main Content Grid: Reader + Desktop Split Side Inspector */}
+          {/* Main Content Grid: Ayah & Tafsir List + Desktop Split Side Inspector */}
           <div
             className={`max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-6 grid grid-cols-1 gap-6 ${
               selectedAyah ? 'lg:grid-cols-12' : ''
@@ -534,21 +576,6 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
                 >
                   جاري فتح الصفحة {toArabicDigits(pageNum)}...
                 </div>
-              ) : quranReadingMode === 'mushaf' ? (
-                <QuranMushafView
-                  pageNum={pageNum}
-                  segments={segments}
-                  fontSize={quranFontSize}
-                  fontClassName={fontMeta.className}
-                  lineHeight={fontMeta.defaultLineHeight}
-                  paper={paper}
-                  selectedAyahKey={selectedKey}
-                  playingAyahKey={playingKey}
-                  highlightsByAyah={highlightsByAyah}
-                  tajweedEnabled={tajweedEnabled}
-                  tajweedMap={tajweedPages.get(rightPageNum)}
-                  onSelectAyah={setSelectedAyah}
-                />
               ) : (
                 <QuranVerseListView
                   segments={segments}
@@ -619,10 +646,10 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
               </div>
             </div>
 
-            {/* Desktop Split Side Inspector */}
+            {/* Desktop Split Side Menu & Focused Sub-Views */}
             {selectedAyah && (
-              <aside className="hidden lg:block lg:col-span-4 rounded-2xl border border-[var(--line)] overflow-hidden sticky top-36 h-[calc(100vh-10.5rem)]">
-                <QuranSideInspector
+              <aside className="hidden lg:block lg:col-span-4 rounded-2xl border border-[var(--line)] overflow-hidden sticky top-36 max-h-[calc(100vh-10.5rem)] bg-[var(--surface)] shadow-sm">
+                <AyahActionMenu
                   ayah={selectedAyah}
                   tafsirText={
                     tafsirReady
@@ -638,9 +665,11 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
                   currentReciterId={audioSnap.currentReciter.id}
                   existingHighlights={selectedKey ? highlightsByAyah.get(selectedKey) ?? [] : []}
                   repeatCount={repeatCount}
+                  isPageBookmarked={isPageBookmarked}
                   onRepeatCountChange={setRepeatCount}
                   onReciterChange={(id) => audioService.changeReciter(getReciterById(id))}
                   onTogglePlay={() => handlePlayAyah(selectedAyah)}
+                  onToggleBookmark={handleToggleBookmark}
                   onSaveHighlight={handleSaveHighlight}
                   onDeleteHighlight={handleDeleteHighlight}
                   onCopy={() => handleCopyAyah(selectedAyah)}
@@ -653,7 +682,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
         </>
       )}
 
-      {/* Ayah Inspector Modal (in Book mode on desktop OR on mobile in any mode) */}
+      {/* Organized Ayah Action Menu (centered dialog on desktop Mushaf / bottom sheet on mobile) */}
       {selectedAyah && (
         <div
           className={`${
@@ -662,10 +691,10 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
           onClick={() => setSelectedAyah(null)}
         >
           <div
-            className="w-full lg:max-w-lg max-h-[84vh] rounded-t-2xl lg:rounded-2xl overflow-hidden shadow-2xl border border-[var(--line)] flex flex-col"
+            className="w-full lg:max-w-md max-h-[85vh] rounded-t-2xl lg:rounded-2xl overflow-hidden shadow-2xl border border-[var(--line)] flex flex-col bg-[var(--surface)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <QuranSideInspector
+            <AyahActionMenu
               ayah={selectedAyah}
               tafsirText={
                 tafsirReady
@@ -678,9 +707,11 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
               currentReciterId={audioSnap.currentReciter.id}
               existingHighlights={selectedKey ? highlightsByAyah.get(selectedKey) ?? [] : []}
               repeatCount={repeatCount}
+              isPageBookmarked={isPageBookmarked}
               onRepeatCountChange={setRepeatCount}
               onReciterChange={(id) => audioService.changeReciter(getReciterById(id))}
               onTogglePlay={() => handlePlayAyah(selectedAyah)}
+              onToggleBookmark={handleToggleBookmark}
               onSaveHighlight={handleSaveHighlight}
               onDeleteHighlight={handleDeleteHighlight}
               onCopy={() => handleCopyAyah(selectedAyah)}

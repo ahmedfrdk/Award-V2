@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   AlignJustify,
-  BookOpen,
   BookOpenText,
   Columns2,
   Eye,
@@ -64,7 +63,7 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="font-tajawal font-bold text-base">الخط ومظهر المصحف</h2>
+          <h2 className="font-tajawal font-bold text-base">مظهر المصحف</h2>
           <button
             type="button"
             onClick={resetQuranSettings}
@@ -75,33 +74,21 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
           </button>
         </div>
 
-        {/* Reading Mode: 3 modes */}
+        {/* Clean 2-option reading view switch */}
         <div className="space-y-2">
           <div className="text-xs font-medium text-[var(--ink-muted)]">طريقة العرض</div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => setQuranReadingMode('book')}
               className={`h-14 rounded-xl border text-xs font-medium flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                quranReadingMode === 'book'
+                quranReadingMode !== 'verses'
                   ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
                   : 'border-[var(--line)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]'
               }`}
             >
               <BookOpenText className="w-4 h-4" />
-              <span>مصحف حقيقي</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuranReadingMode('mushaf')}
-              className={`h-14 rounded-xl border text-xs font-medium flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                quranReadingMode === 'mushaf'
-                  ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
-                  : 'border-[var(--line)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>صفحة متصلة</span>
+              <span>مصحف المدينة (15 سطراً)</span>
             </button>
             <button
               type="button"
@@ -119,7 +106,7 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
         </div>
 
         {/* Two-Page Spread (desktop book mode) */}
-        {quranReadingMode === 'book' && (
+        {quranReadingMode !== 'verses' && (
           <div className="hidden lg:flex items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--canvas)] px-3.5 py-2.5">
             <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink)]">
               <Columns2 className="w-4 h-4 text-[var(--brass)]" />
@@ -139,31 +126,39 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
           </div>
         )}
 
-        {/* Tajweed Color-Coded Mushaf Toggle */}
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Palette className="w-4 h-4 text-[var(--brass)] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[var(--ink)]">مصحف التجويد الملوّن</div>
-                <div className="text-[11px] text-[var(--ink-muted)] truncate">
-                  تلوين أحكام الغنة والمد والإخفاء والقلقلة
-                </div>
-              </div>
-            </div>
+        {/* Two Mushaf Editions Picker */}
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-[var(--ink-muted)]">نوع المصحف</div>
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => setTajweedEnabled(!tajweedEnabled)}
-              className={`h-7 px-3 rounded-lg text-xs font-bold cursor-pointer shrink-0 transition-colors ${
-                tajweedEnabled
-                  ? 'bg-[var(--primary)] text-white dark:text-[#0D1311]'
-                  : 'border border-[var(--line)] text-[var(--ink-muted)]'
+              onClick={() => setTajweedEnabled(false)}
+              className={`h-14 rounded-xl border text-xs font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                !tajweedEnabled
+                  ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
+                  : 'border-[var(--line)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]'
               }`}
             >
-              {tajweedEnabled ? 'مفعّل' : 'تشغيل'}
+              <span className="font-bold">المصحف العادي</span>
+              <span className="text-[10px] opacity-80">غير مجوّد · افتراضي</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTajweedEnabled(true)}
+              className={`h-14 rounded-xl border text-xs font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                tajweedEnabled
+                  ? 'border-[#0E723B] bg-[#0E723B]/12 text-[#0E723B] dark:border-[#4ADE80]/60 dark:text-[#7CEAA4] font-bold'
+                  : 'border-[var(--line)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]'
+              }`}
+            >
+              <span className="font-bold inline-flex items-center gap-1">
+                <Palette className="w-3.5 h-3.5" />
+                <span>مصحف التجويد</span>
+              </span>
+              <span className="text-[10px] opacity-80">ملوّن بالإطار الأخضر</span>
             </button>
           </div>
-          {onOpenTajweedLegend && (
+          {onOpenTajweedLegend && tajweedEnabled && (
             <button
               type="button"
               onClick={() => {
@@ -175,46 +170,6 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
               عرض دليل ألوان التجويد ←
             </button>
           )}
-        </div>
-
-        {/* Popular Mushaf Font Picker */}
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-[var(--ink-muted)]">خط المصحف الشريف</div>
-          <div className="space-y-1.5">
-            {QURAN_FONTS.map((font) => {
-              const active = quranFontId === font.id;
-              return (
-                <button
-                  key={font.id}
-                  type="button"
-                  onClick={() => setQuranFontId(font.id)}
-                  className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-right transition-colors cursor-pointer ${
-                    active
-                      ? 'border-[var(--primary)] bg-[var(--primary-soft)]'
-                      : 'border-[var(--line)] hover:bg-[var(--surface-muted)]'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div
-                      className={`text-xs font-bold ${
-                        active ? 'text-[var(--primary)]' : 'text-[var(--ink)]'
-                      }`}
-                    >
-                      {font.name}
-                    </div>
-                    <div className="text-[10px] text-[var(--ink-muted)] truncate">
-                      {font.description}
-                    </div>
-                  </div>
-                  <span
-                    className={`${font.className} text-base sm:text-lg shrink-0 text-[var(--ink)]`}
-                  >
-                    بِسْمِ ٱللَّهِ
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Paper Themes */}
@@ -244,54 +199,99 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
           </div>
         </div>
 
-        {/* Font Size (applies to continuous & verse modes; book mode auto-fits viewport) */}
-        {quranReadingMode !== 'book' && (
+        {/* Font Picker (applies to Tafsir list, Tajweed, and offline fallback) */}
+        {(quranReadingMode === 'verses' || tajweedEnabled) && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[var(--ink-muted)]">حجم الخط</span>
-              <span className="font-bold tabular-nums">{quranFontSize}px</span>
+            <div className="text-xs font-medium text-[var(--ink-muted)]">
+              {tajweedEnabled && quranReadingMode !== 'verses'
+                ? 'خط مصحف التجويد'
+                : 'خط الآيات'}
             </div>
-            <input
-              type="range"
-              min={20}
-              max={42}
-              step={1}
-              value={quranFontSize}
-              onChange={(e) => setQuranFontSize(Number(e.target.value))}
-              className="w-full accent-[var(--primary)] cursor-pointer"
-            />
-            <div
-              className={`${activeFont.className} text-center py-2 px-3 rounded-xl border border-[var(--line)]`}
-              style={{
-                backgroundColor: QURAN_PAPER_THEMES[quranPaperMode].bg,
-                color: QURAN_PAPER_THEMES[quranPaperMode].text,
-                fontSize: `${Math.min(34, quranFontSize)}px`,
-              }}
-            >
-              ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ
+            <div className="space-y-1.5">
+              {QURAN_FONTS.map((font) => {
+                const active = quranFontId === font.id;
+                return (
+                  <button
+                    key={font.id}
+                    type="button"
+                    onClick={() => setQuranFontId(font.id)}
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-right transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[var(--primary)] bg-[var(--primary-soft)]'
+                        : 'border-[var(--line)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className={`text-xs font-bold ${
+                          active ? 'text-[var(--primary)]' : 'text-[var(--ink)]'
+                        }`}
+                      >
+                        {font.name}
+                      </div>
+                      <div className="text-[10px] text-[var(--ink-muted)] truncate">
+                        {font.description}
+                      </div>
+                    </div>
+                    <span
+                      className={`${font.className} text-base sm:text-lg shrink-0 text-[var(--ink)]`}
+                    >
+                      بِسْمِ ٱللَّهِ
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {quranReadingMode === 'book' && (
-          <p className="text-[11px] text-[var(--ink-muted)] bg-[var(--canvas)] rounded-xl px-3.5 py-2.5 border border-[var(--line)] leading-relaxed">
-            في وضع <strong>المصحف الحقيقي</strong> يتم ضبط حجم الخط تلقائياً لتملأ كل صفحة الشاشة كاملة دون أي تمرير لأعلى أو أسفل.
-          </p>
+        {/* Font Size (only in Ayah & Tafsir list view) */}
+        {quranReadingMode === 'verses' && (
+          <>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[var(--ink-muted)]">حجم الخط</span>
+                <span className="font-bold tabular-nums">{quranFontSize}px</span>
+              </div>
+              <input
+                type="range"
+                min={20}
+                max={42}
+                step={1}
+                value={quranFontSize}
+                onChange={(e) => setQuranFontSize(Number(e.target.value))}
+                className="w-full accent-[var(--primary)] cursor-pointer"
+              />
+              <div
+                className={`${activeFont.className} text-center py-2 px-3 rounded-xl border border-[var(--line)]`}
+                style={{
+                  backgroundColor: QURAN_PAPER_THEMES[quranPaperMode].bg,
+                  color: QURAN_PAPER_THEMES[quranPaperMode].text,
+                  fontSize: `${Math.min(34, quranFontSize)}px`,
+                }}
+              >
+                ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onToggleFocus();
+                onClose();
+              }}
+              className="w-full h-10 rounded-xl border border-[var(--line)] bg-[var(--canvas)] hover:bg-[var(--surface-muted)] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {focusMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              <span>{focusMode ? 'إظهار أشرطة التطبيق' : 'وضع التركيز (ملء الصفحة)'}</span>
+            </button>
+          </>
         )}
 
-        {/* Focus Mode Toggle (for non-book modes) */}
-        {quranReadingMode !== 'book' && (
-          <button
-            type="button"
-            onClick={() => {
-              onToggleFocus();
-              onClose();
-            }}
-            className="w-full h-10 rounded-xl border border-[var(--line)] bg-[var(--canvas)] hover:bg-[var(--surface-muted)] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {focusMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-            <span>{focusMode ? 'إظهار أشرطة التطبيق' : 'وضع التركيز (ملء الصفحة)'}</span>
-          </button>
+        {quranReadingMode !== 'verses' && (
+          <p className="text-[11px] text-[var(--ink-muted)] bg-[var(--canvas)] rounded-xl px-3.5 py-2.5 border border-[var(--line)] leading-relaxed">
+            يُعرض <strong>مصحف المدينة المنورة</strong> بخط مجمع الملك فهد الأصلي (15 سطراً في كل صفحة) ويضبط حجمه تلقائياً ليملأ الشاشة دون أي تمرير.
+          </p>
         )}
 
         <button

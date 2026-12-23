@@ -28,6 +28,7 @@ import {
 import { useToast } from '../context/ToastContext';
 import { QuranPaperMode, ThemeMode } from '../types/models';
 import { wirdService } from '../services/wirdService';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -188,28 +189,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack }) => {
 
             <div className="p-4 sm:p-5 space-y-3">
               <div className="text-sm font-bold">طريقة القراءة الافتراضية</div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setQuranReadingMode('book')}
                   className={`h-10 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer ${
-                    quranReadingMode === 'book'
+                    quranReadingMode !== 'verses'
                       ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
                       : 'border-[var(--line)] text-[var(--ink-muted)]'
                   }`}
                 >
-                  مصحف حقيقي
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQuranReadingMode('mushaf')}
-                  className={`h-10 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer ${
-                    quranReadingMode === 'mushaf'
-                      ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
-                      : 'border-[var(--line)] text-[var(--ink-muted)]'
-                  }`}
-                >
-                  صفحة متصلة
+                  مصحف المدينة (15 سطراً)
                 </button>
                 <button
                   type="button"
@@ -226,30 +216,32 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack }) => {
             </div>
 
             <div className="p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Palette className="w-4 h-4 text-[var(--brass)] shrink-0" />
-                  <div>
-                    <div className="text-sm font-bold">مصحف التجويد الملوّن</div>
-                    <div className="text-xs text-[var(--ink-muted)]">
-                      إظهار ألوان أحكام التجويد (غنة، مد، إخفاء، قلقلة)
-                    </div>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2">
+                <Palette className="w-4 h-4 text-[var(--brass)] shrink-0" />
+                <div className="text-sm font-bold">نوع المصحف الافتراضي</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={tajweedEnabled}
-                  onClick={() => setTajweedEnabled(!tajweedEnabled)}
-                  className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
-                    tajweedEnabled ? 'bg-[var(--primary)]' : 'bg-[var(--line)]'
+                  onClick={() => setTajweedEnabled(false)}
+                  className={`h-11 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer ${
+                    !tajweedEnabled
+                      ? 'border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
+                      : 'border-[var(--line)] text-[var(--ink-muted)]'
                   }`}
                 >
-                  <span
-                    className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all ${
-                      tajweedEnabled ? 'left-1' : 'right-1'
-                    }`}
-                  />
+                  المصحف العادي (افتراضي)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTajweedEnabled(true)}
+                  className={`h-11 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer ${
+                    tajweedEnabled
+                      ? 'border-[#0E723B] bg-[#0E723B]/12 text-[#0E723B] dark:border-[#4ADE80]/60 dark:text-[#7CEAA4] font-bold'
+                      : 'border-[var(--line)] text-[var(--ink-muted)]'
+                  }`}
+                >
+                  مصحف التجويد الملوّن
                 </button>
               </div>
             </div>
@@ -383,6 +375,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack }) => {
         <section className="space-y-2.5">
           <h2 className="text-xs font-bold text-[var(--primary)] pr-1">الدعم والمصادر</h2>
           <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden divide-y divide-[var(--line)]">
+            <PWAInstallButton variant="card" />
             <SettingsRow
               icon={<Library className="w-4 h-4" />}
               title="مصادر المحتوى المعتمدة"

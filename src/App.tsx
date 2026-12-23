@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioPlayerWidget } from './components/AudioPlayerWidget';
 import { DesktopTopBar, MobileBottomNav } from './components/NavChrome';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { AzkarDetailScreen } from './screens/AzkarDetailScreen';
@@ -223,6 +224,7 @@ const AppShell: React.FC = () => {
       <DesktopTopBar currentRoute={currentRoute} onNavigate={navigate} hidden={hideChrome} />
       {renderScreen()}
       <AudioPlayerWidget />
+      <OfflineIndicator />
       <MobileBottomNav currentRoute={currentRoute} onNavigate={navigate} hidden={hideChrome} />
     </div>
   );

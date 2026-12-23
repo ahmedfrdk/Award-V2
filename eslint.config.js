@@ -5,7 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 
 export default [
-  { ignores: ['dist', 'android', 'ios', 'linux', 'macos', 'windows', 'web', 'lib'] },
+  { ignores: ['dist', 'dev-dist', 'android', 'ios', 'linux', 'macos', 'windows', 'web', 'lib'] },
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {

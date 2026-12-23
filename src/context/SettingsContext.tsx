@@ -210,9 +210,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [quranReadingMode, setQuranReadingModeState] = useState<QuranReadingMode>(() => {
     const raw = localStorage.getItem(KEY_READING_MODE);
-    if (raw === 'verses' || raw === 'book' || raw === 'mushaf') {
-      return raw;
-    }
+    if (raw === 'verses') return 'verses';
     return 'book';
   });
 

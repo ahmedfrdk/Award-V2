@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  HardDrive,
   Loader2,
   Pause,
   Play,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import { audioService, AudioStateSnapshot } from '../services/audioService';
 import { getSurahNameArabic } from '../data/surahsData';
-import { formatDuration } from '../utils/arabic';
+import { formatDuration, toArabicDigits } from '../utils/arabic';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5] as const;
 
@@ -39,20 +40,34 @@ export const AudioPlayerWidget: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-16 lg:bottom-0 left-0 right-0 z-40 border-t border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-md shadow-sm"
+      className="fixed bottom-16 lg:bottom-0 left-0 right-0 z-[55] border-t border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-md shadow-lg"
       role="region"
       aria-label="مشغل التلاوة"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-5">
         {/* Track Info */}
-        <div className="flex items-center justify-between sm:justify-start gap-3 min-w-0 sm:w-56 shrink-0">
+        <div className="flex items-center justify-between sm:justify-start gap-3 min-w-0 sm:w-64 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[var(--primary-soft)] text-[var(--primary)] flex items-center justify-center shrink-0">
               <Volume2 className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="font-tajawal font-bold text-sm text-[var(--ink)] truncate">
-                سورة {surahName}
+              <div className="font-tajawal font-bold text-sm text-[var(--ink)] flex items-center gap-1.5 min-w-0">
+                <span className="truncate">
+                  سورة {surahName}
+                  {snap.isAyahPlayback && snap.currentAyah !== null
+                    ? ` · آية ${toArabicDigits(snap.currentAyah)}`
+                    : ''}
+                </span>
+                {snap.isOfflineSource && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--primary)] bg-[var(--primary-soft)] px-1.5 py-0.5 rounded shrink-0"
+                    title="يعمل من التنزيلات المحلية دون إنترنت"
+                  >
+                    <HardDrive className="w-2.5 h-2.5" />
+                    <span>محلي</span>
+                  </span>
+                )}
               </div>
               <div className="font-tajawal text-xs text-[var(--ink-muted)] truncate">
                 {snap.currentReciter.name}
@@ -76,7 +91,7 @@ export const AudioPlayerWidget: React.FC = () => {
             <button
               type="button"
               onClick={() => audioService.playPrevious()}
-              aria-label="السورة السابقة"
+              aria-label={snap.isAyahPlayback ? 'الآية السابقة' : 'السورة السابقة'}
               className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
             >
               <SkipForward className="w-4 h-4" />
@@ -106,7 +121,7 @@ export const AudioPlayerWidget: React.FC = () => {
             <button
               type="button"
               onClick={() => audioService.playNext()}
-              aria-label="السورة التالية"
+              aria-label={snap.isAyahPlayback ? 'الآية التالية' : 'السورة التالية'}
               className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
             >
               <SkipBack className="w-4 h-4" />

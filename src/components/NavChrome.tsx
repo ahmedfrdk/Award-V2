@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AppRoute } from '../types/models';
 import { useSettings } from '../context/SettingsContext';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavChromeProps {
   currentRoute: AppRoute;
@@ -142,8 +143,9 @@ export const DesktopTopBar: React.FC<NavChromeProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Theme & Settings Utilities */}
+        {/* Zone 3: Install, Theme & Settings Utilities */}
         <div className="flex items-center justify-end gap-1.5">
+          <PWAInstallButton variant="compact" />
           <button
             type="button"
             onClick={toggleDarkQuick}
