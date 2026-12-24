@@ -1,6 +1,7 @@
 export interface QdcRawWord {
   char_type_name?: string;
   code_v1?: string;
+  code_v2?: string;
   line_number?: number;
   position?: number;
 }
@@ -31,6 +32,8 @@ export interface MadinahPageLayout {
   totalLines: number;
 }
 
+export type MadinahEdition = 'v1' | 'v2' | 'v4';
+
 export function getQcfFontFamily(pageNum: number): string {
   return `QCF_P${String(pageNum).padStart(3, '0')}`;
 }
@@ -39,17 +42,48 @@ export function getQcfFontUrl(pageNum: number): string {
   return `https://verses.quran.foundation/fonts/quran/hafs/v1/woff2/p${pageNum}.woff2`;
 }
 
+export function getQcfV2FontFamily(pageNum: number): string {
+  return `QCF2_P${String(pageNum).padStart(3, '0')}`;
+}
+
+export function getQcfV2FontUrl(pageNum: number): string {
+  return `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${pageNum}.woff2`;
+}
+
+export function getQcfTajweedFontFamily(pageNum: number): string {
+  return `QCF4_P${String(pageNum).padStart(3, '0')}`;
+}
+
+export function getQcfTajweedFontUrl(pageNum: number): string {
+  return `https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/woff2/p${pageNum}.woff2`;
+}
+
+export function getQcfTajweedPaletteName(pageNum: number, isDark: boolean): string {
+  const pad = String(pageNum).padStart(3, '0');
+  return isDark ? `--qcf4-d-${pad}` : `--qcf4-l-${pad}`;
+}
+
 /**
- * Converts Quran.com v4 `verses/by_page/{n}?words=true&word_fields=code_v1,line_number`
- * into an ordered array of exact Madinah 15-line printed page rows including Surah header
- * cartouche slots and Basmala slots (properly omitting Basmala for Surah 1 and Surah 9).
+ * Converts Quran.com v4 `verses/by_page/{n}` into an ordered array of exact Madinah
+ * 15-line printed page rows including Surah header cartouche slots and Basmala slots
+ * (properly omitting Basmala for Surah 1 and Surah 9).
+ * - edition `'v1'`: Legacy KFGQPC QCF v1 Mushaf (1405H, `code_v1`)
+ * - edition `'v2'`: Refined KFGQPC QCF v2 Mushaf (1421H/1423H, `mushaf=1`, `code_v2`)
+ * - edition `'v4'`: Official Quran Foundation / KFGQPC QCF v4 COLRv1 Tajweed Mushaf (`mushaf=19`, `code_v2`)
  */
 export function buildMadinahPageLayout(
   pageNum: number,
-  verses: QdcRawVerse[]
+  verses: QdcRawVerse[],
+  edition: MadinahEdition = 'v1'
 ): MadinahPageLayout | null {
   if (!Array.isArray(verses) || verses.length === 0) return null;
 
+  const fontFamily =
+    edition === 'v4'
+      ? getQcfTajweedFontFamily(pageNum)
+      : edition === 'v2'
+      ? getQcfV2FontFamily(pageNum)
+      : getQcfFontFamily(pageNum);
   const lineTokens = new Map<number, MadinahWordToken[]>();
   const surahStarts: Array<{ surah: number; firstLine: number }> = [];
   const seenSurahStart = new Set<number>();
@@ -63,7 +97,7 @@ export function buildMadinahPageLayout(
     if (!Array.isArray(verse.words) || verse.words.length === 0) continue;
 
     for (const w of verse.words) {
-      const code = w.code_v1;
+      const code = edition === 'v1' ? w.code_v1 || w.code_v2 : w.code_v2 || w.code_v1;
       const lineNum = Number(w.line_number);
       if (!code || !Number.isFinite(lineNum) || lineNum <= 0) continue;
 
@@ -110,7 +144,7 @@ export function buildMadinahPageLayout(
     }
     return {
       pageNum,
-      fontFamily: getQcfFontFamily(pageNum),
+      fontFamily,
       rows,
       isSpecialOpening: true,
       totalLines: rows.length,
@@ -159,7 +193,7 @@ export function buildMadinahPageLayout(
 
   return {
     pageNum,
-    fontFamily: getQcfFontFamily(pageNum),
+    fontFamily,
     rows,
     isSpecialOpening: false,
     totalLines: rows.length,

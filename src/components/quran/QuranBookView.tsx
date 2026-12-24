@@ -16,7 +16,8 @@ import { getSurahById } from '../../data/surahsData';
 import { IslamicFrame } from '../IslamicFrame';
 import { colorIntToHex, getJuzArabicName, toArabicDigits } from '../../utils/arabic';
 import { TajweedSegment } from '../../utils/tajweed';
-import { MadinahPageLayout } from '../../utils/madinahLayout';
+import { getQcfTajweedPaletteName, MadinahPageLayout } from '../../utils/madinahLayout';
+import { buildTajweedMadinahRows } from '../../utils/tajweedLayout';
 import { AyahMarker } from './AyahMarker';
 import { QuranTajweedText } from './QuranTajweedText';
 import { TajweedLegendStrip } from './TajweedLegendStrip';
@@ -61,7 +62,7 @@ const ClassicCornerClasp: React.FC<{
     <svg
       aria-hidden="true"
       viewBox="0 0 28 28"
-      className={`pointer-events-none absolute w-5 h-5 sm:w-6 sm:h-6 ${posClass}`}
+      className={`pointer-events-none absolute w-4 h-4 sm:w-6 sm:h-6 ${posClass}`}
     >
       <path d="M27 1 L1 1 L1 27" fill="none" stroke={color} strokeWidth="1.2" opacity="0.65" />
       <path d="M27 4.5 L4.5 4.5 L4.5 27" fill="none" stroke={accent} strokeWidth="0.9" opacity="0.7" />
@@ -89,6 +90,7 @@ interface MushafSheetProps {
   playingAyahKey: string | null;
   highlightsByAyah: Map<string, HighlightModel[]>;
   tajweedEnabled: boolean;
+  tajweedLayout?: MadinahPageLayout | null;
   tajweedMap?: Map<string, TajweedSegment[]>;
   onSelectAyah: (ayah: QuranAyah) => void;
   spineSide?: 'left' | 'right' | null;
@@ -115,6 +117,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
   playingAyahKey,
   highlightsByAyah,
   tajweedEnabled,
+  tajweedLayout = null,
   tajweedMap,
   onSelectAyah,
   spineSide = null,
@@ -140,6 +143,18 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
   }, [segments]);
 
   const useQcfExact = !tajweedEnabled && madinahLayout !== null;
+  const useQcfTajweedExact = tajweedEnabled && tajweedLayout !== null;
+  const activeQcfLayout = useQcfTajweedExact ? tajweedLayout : madinahLayout;
+
+  const tajweedRows = useMemo(() => {
+    if (!tajweedEnabled || useQcfTajweedExact || !madinahLayout || !tajweedMap || tajweedMap.size === 0) {
+      return null;
+    }
+    return buildTajweedMadinahRows(madinahLayout, tajweedMap);
+  }, [tajweedEnabled, useQcfTajweedExact, madinahLayout, tajweedMap]);
+
+  const useTajweedExactLines =
+    tajweedEnabled && !useQcfTajweedExact && tajweedRows !== null && tajweedRows.length > 0;
 
   const firstAyah = segments[0]?.ayahs[0];
   const juzNum = firstAyah?.juz;
@@ -152,37 +167,75 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
   const computeFitQcf = useCallback(() => {
     const container = containerRef.current;
     const content = contentRef.current;
-    if (!container || !content || !madinahLayout) return;
+    if (!container || !content || !activeQcfLayout) return;
 
-    const availW = container.clientWidth - 6;
-    const availH = container.clientHeight - 4;
+    const cs = getComputedStyle(container);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    // Reserve minimal side margin matching a real printed Mushaf frame
+    const sideSafety = container.clientWidth < 500 ? 4 : 6;
+    const availW = container.clientWidth - padX - sideSafety;
+    const availH = container.clientHeight - padY - 6;
     if (availW <= 40 || availH <= 40) return;
 
     const textRows = content.querySelectorAll<HTMLElement>('[data-qcf-line="true"]');
-    const rowCount = Math.max(madinahLayout.rows.length, madinahLayout.isSpecialOpening ? 10 : 15);
-    const hasSpecialRows = madinahLayout.rows.some(
+    const basmalaRows = content.querySelectorAll<HTMLElement>('[data-qcf-basmala="true"]');
+    const rowCount = Math.max(activeQcfLayout.rows.length, activeQcfLayout.isSpecialOpening ? 10 : 15);
+    const hasSpecialRows = activeQcfLayout.rows.some(
       (r) => r.type === 'surah-header' || r.type === 'basmala'
     );
-    const heightFactor = madinahLayout.isSpecialOpening
+    const heightFactor = activeQcfLayout.isSpecialOpening
       ? 1.62
       : hasSpecialRows
-      ? 1.54
+      ? 1.66
       : 1.44;
     const maxByHeight = availH / (rowCount * heightFactor);
 
     let lo = 10;
-    let hi = Math.min(44, Math.max(12, maxByHeight * 1.12));
+    let hi = Math.min(44, Math.max(14, maxByHeight * 1.15));
     let best = lo;
 
-    for (let i = 0; i < 10; i++) {
+    const applyQcfSize = (sz: number) => {
+      content.style.fontSize = `${sz}px`;
+      const basmalaPx = Math.max(12.5, sz * 0.62);
+      basmalaRows.forEach((b) => {
+        b.style.fontSize = `${basmalaPx}px`;
+      });
+    };
+
+    // Measure intrinsic content height and token widths (ignoring justify-between stretching)
+    const prevHeight = content.style.height;
+    content.style.height = 'auto';
+    textRows.forEach((row) => {
+      row.style.width = 'fit-content';
+      row.style.justifyContent = 'center';
+    });
+
+    for (let i = 0; i < 12; i++) {
       const mid = (lo + hi) / 2;
-      content.style.fontSize = `${mid}px`;
+      applyQcfSize(mid);
       let widest = 0;
       textRows.forEach((row) => {
-        if (row.scrollWidth > widest) widest = row.scrollWidth;
+        const tokens = row.querySelectorAll<HTMLElement>(':scope > span');
+        let lineW = row.scrollWidth;
+        if (tokens.length > 0) {
+          let minL = Infinity;
+          let maxR = -Infinity;
+          tokens.forEach((t) => {
+            const r = t.getBoundingClientRect();
+            if (r.width > 0) {
+              if (r.left < minL) minL = r.left;
+              if (r.right > maxR) maxR = r.right;
+            }
+          });
+          if (maxR > minL) {
+            lineW = Math.max(lineW, maxR - minL);
+          }
+        }
+        if (lineW > widest) widest = lineW;
       });
       const fitsWidth = widest <= availW;
-      const fitsHeight = content.scrollHeight <= availH + 1;
+      const fitsHeight = content.scrollHeight <= availH;
       if (fitsWidth && fitsHeight) {
         best = mid;
         lo = mid;
@@ -191,21 +244,62 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
       }
     }
 
-    const finalSize = Math.floor(best * 10) / 10;
-    content.style.fontSize = `${finalSize}px`;
+    let finalSize = Math.floor(best * 10) / 10;
+    applyQcfSize(finalSize);
+    while (content.scrollHeight > availH && finalSize > 10) {
+      finalSize = Math.round((finalSize - 0.3) * 10) / 10;
+      applyQcfSize(finalSize);
+    }
+    content.style.height = prevHeight;
+
+    // On real printed Madinah Mushaf pages (both Classic QCF v1 and Tajweed QCF v4),
+    // full 15-line rows justify flush edge-to-edge while shorter closing/opening lines stay centered.
+    textRows.forEach((row) => {
+      if (activeQcfLayout.isSpecialOpening) {
+        row.style.width = 'fit-content';
+        row.style.justifyContent = 'center';
+        return;
+      }
+      const tokens = row.querySelectorAll<HTMLElement>(':scope > span');
+      let naturalW = row.scrollWidth;
+      if (tokens.length > 0) {
+        let minL = Infinity;
+        let maxR = -Infinity;
+        tokens.forEach((t) => {
+          const r = t.getBoundingClientRect();
+          if (r.width > 0) {
+            if (r.left < minL) minL = r.left;
+            if (r.right > maxR) maxR = r.right;
+          }
+        });
+        if (maxR > minL) naturalW = Math.max(naturalW, maxR - minL);
+      }
+      if (tokens.length >= 2 && naturalW >= availW * 0.8) {
+        row.style.width = '100%';
+        row.style.justifyContent = 'space-between';
+      } else {
+        row.style.width = 'fit-content';
+        row.style.justifyContent = 'center';
+      }
+    });
+
     setQcfFontSize(finalSize);
-  }, [madinahLayout]);
+  }, [activeQcfLayout]);
 
   const computeFitFallback = useCallback(() => {
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content || segments.length === 0) return;
 
-    const maxH = container.clientHeight - 4;
-    if (maxH <= 40) return;
+    const cs = getComputedStyle(container);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const innerW = container.clientWidth - padX;
+    const maxH = container.clientHeight - padY - 6;
+    if (innerW <= 40 || maxH <= 40) return;
 
     const maxAllowed = isFatihah || isBaqarahStart ? 40 : 31;
-    const minAllowed = 11.5;
+    const minAllowed = 11;
 
     let lo = minAllowed;
     let hi = maxAllowed;
@@ -214,7 +308,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
     const applySize = (sz: number) => {
       const lh =
         sz < 15.5
-          ? Math.min(baseLineHeight, 1.96)
+          ? Math.min(baseLineHeight, 1.98)
           : sz < 18.5
           ? Math.min(baseLineHeight, 2.08)
           : Math.min(baseLineHeight, 2.2);
@@ -229,10 +323,17 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
     };
 
     let chosenLh = baseLineHeight;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 11; i++) {
       const mid = (lo + hi) / 2;
       const lh = applySize(mid);
-      const fits = content.scrollHeight <= maxH && content.scrollWidth <= container.clientWidth + 2;
+      const textBlocks = content.querySelectorAll<HTMLElement>('[data-mushaf-text="true"]');
+      let hasHorizontalOverflow = content.scrollWidth > innerW + 1;
+      if (!hasHorizontalOverflow) {
+        textBlocks.forEach((el) => {
+          if (el.scrollWidth > el.clientWidth + 1) hasHorizontalOverflow = true;
+        });
+      }
+      const fits = content.scrollHeight <= maxH && !hasHorizontalOverflow;
       if (fits) {
         best = mid;
         chosenLh = lh;
@@ -248,16 +349,98 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
     setFitLineHeight(chosenLh);
   }, [baseLineHeight, isBaqarahStart, isFatihah, segments]);
 
+  const computeFitTajweedLines = useCallback(() => {
+    const container = containerRef.current;
+    const content = contentRef.current;
+    if (!container || !content || !tajweedRows || tajweedRows.length === 0) return;
+
+    const cs = getComputedStyle(container);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const sideSafety = container.clientWidth < 500 ? 6 : 8;
+    const availW = container.clientWidth - padX - sideSafety;
+    const availH = container.clientHeight - padY - 6;
+    if (availW <= 40 || availH <= 40) return;
+
+    const lineEls = content.querySelectorAll<HTMLElement>('[data-tajweed-line="true"]');
+    const isSpecialOpening = isFatihah || isBaqarahStart;
+    const maxAllowed = isSpecialOpening ? 38 : 30;
+    const minAllowed = 10;
+    // Keep crisp diacritic clearance without inflating lines past phone height
+    const lineLh = Math.min(Math.max(baseLineHeight * 0.72, 1.44), 1.62);
+
+    const prevHeight = content.style.height;
+    content.style.height = 'auto';
+
+    let lo = minAllowed;
+    let hi = maxAllowed;
+    let best = minAllowed;
+
+    for (let i = 0; i < 12; i += 1) {
+      const mid = (lo + hi) / 2;
+      content.style.fontSize = `${mid}px`;
+      content.style.lineHeight = `${lineLh}`;
+      const minGapPx = Math.max(3.5, mid * 0.22);
+
+      let widest = 0;
+      lineEls.forEach((lineEl) => {
+        const toks = lineEl.querySelectorAll<HTMLElement>(':scope > [data-tj-tok="true"]');
+        let total = 0;
+        toks.forEach((t) => {
+          total += t.getBoundingClientRect().width;
+        });
+        if (toks.length > 1) {
+          const isCentered = lineEl.dataset.tjCenter === 'true';
+          total += (toks.length - 1) * (isCentered ? Math.max(5, mid * 0.36) : minGapPx);
+        }
+        if (total > widest) widest = total;
+      });
+
+      const fitsWidth = widest <= availW;
+      const fitsHeight = content.scrollHeight <= availH;
+      if (fitsWidth && fitsHeight) {
+        best = mid;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+
+    content.style.height = prevHeight;
+    const finalSize = Math.floor(best * 10) / 10;
+    content.style.fontSize = `${finalSize}px`;
+    content.style.lineHeight = `${lineLh}`;
+    setFitFontSize(finalSize);
+    setFitLineHeight(lineLh);
+  }, [baseLineHeight, isBaqarahStart, isFatihah, tajweedRows]);
+
   const computeFit = useCallback(() => {
-    if (useQcfExact) computeFitQcf();
+    if (useQcfExact || useQcfTajweedExact) computeFitQcf();
+    else if (useTajweedExactLines) computeFitTajweedLines();
     else computeFitFallback();
-  }, [useQcfExact, computeFitQcf, computeFitFallback]);
+  }, [
+    useQcfExact,
+    useQcfTajweedExact,
+    useTajweedExactLines,
+    computeFitQcf,
+    computeFitTajweedLines,
+    computeFitFallback,
+  ]);
 
   useLayoutEffect(() => {
     computeFit();
     const raf = requestAnimationFrame(() => computeFit());
     return () => cancelAnimationFrame(raf);
-  }, [computeFit, fontClassName, pageNum, tajweedEnabled, tajweedMap, madinahLayout]);
+  }, [
+    computeFit,
+    fontClassName,
+    pageNum,
+    tajweedEnabled,
+    tajweedLayout,
+    tajweedMap,
+    madinahLayout,
+    tajweedRows,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -270,7 +453,12 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
     if (document.fonts?.ready) {
       document.fonts.ready.then(() => computeFit()).catch(() => {});
     }
-    return () => ro.disconnect();
+    const handleFontsDone = () => computeFit();
+    document.fonts?.addEventListener?.('loadingdone', handleFontsDone);
+    return () => {
+      ro.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', handleFontsDone);
+    };
   }, [computeFit]);
 
   const frameColor = paper.frame;
@@ -328,7 +516,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
 
       {/* Outer Frame: classic brass Madinah Mushaf (default) vs ornate emerald-gold Tajweed Mushaf */}
       {tajweedEnabled ? (
-        <div className="flex-1 min-h-0 flex flex-col px-1.5 sm:px-3.5 lg:px-4 pt-2 sm:pt-3 pb-1.5 sm:pb-2">
+        <div className="flex-1 min-h-0 flex flex-col px-1 sm:px-2.5 lg:px-3 pt-2 sm:pt-3 pb-1.5 sm:pb-2">
           {/* Top Overlapping Header Cartouches (الجزء العشرون | سورة ... #) */}
           <div className="relative z-10 shrink-0 flex items-end justify-between px-3 sm:px-5 -mb-[9px]">
             <div
@@ -364,7 +552,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
           </div>
 
           <div
-            className="flex-1 min-h-0 flex flex-col p-[6px] sm:p-[8px] rounded-[4px]"
+            className="flex-1 min-h-0 flex flex-col p-[5px] sm:p-[8px] rounded-[4px]"
             style={{
               backgroundImage: buildOrnateBorderBg(paper.isDark),
               backgroundSize: '16px 16px',
@@ -381,130 +569,359 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
             >
               <div
                 ref={containerRef}
-                className={`relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden px-3.5 sm:px-6 ${
-                  isFatihah || isBaqarahStart ? 'py-4 sm:py-6' : 'pt-3.5 sm:pt-4 pb-2 sm:pb-2.5'
+                data-mushaf-frame="true"
+                className={`relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden px-1.5 sm:px-2.5 ${
+                  isFatihah || isBaqarahStart ? 'py-4 sm:py-6' : 'pt-3 sm:pt-3.5 pb-2 sm:pb-2.5'
                 }`}
                 style={{
                   borderBottom: `1px solid ${paper.isDark ? 'rgba(217,185,109,0.2)' : 'rgba(14,114,59,0.16)'}`,
                 }}
               >
-                <div
-                  ref={contentRef}
-                  className={`w-full ${isFatihah || isBaqarahStart ? 'max-w-[92%] mx-auto' : ''}`}
-                  style={{ fontSize: `${fitFontSize}px`, lineHeight: fitLineHeight }}
-                >
-                  {segments.map((seg) => {
-                    const surahMeta = getSurahById(seg.surah);
-                    const showSurahHeader = seg.start === 1;
-                    const showBasmala = showSurahHeader && seg.surah !== 1 && seg.surah !== 9;
-
-                    return (
-                      <div key={`${seg.surah}-${seg.start}`} className="mb-1 last:mb-0">
-                        {showSurahHeader && (
-                          <div className="my-1.5">
-                            <IslamicFrame
-                              variant="tajweed"
-                              title={`سُورَةُ ${surahMeta.arabicName}`}
-                              surahNumber={surahMeta.id}
-                              verseCount={surahMeta.verseCount}
-                              isDark={paper.isDark}
-                              textColor={paper.text}
-                              compact
-                            />
-                          </div>
-                        )}
-
-                        {showBasmala && (
+                {useQcfTajweedExact && tajweedLayout ? (
+                  /* Official Quran Foundation / KFGQPC QCF V4 COLRv1 Verified Tajweed Mushaf */
+                  <div
+                    ref={contentRef}
+                    className={`w-full h-full flex flex-col ${
+                      tajweedLayout.isSpecialOpening
+                        ? 'justify-center gap-2 sm:gap-2.5'
+                        : 'justify-between'
+                    }`}
+                    style={{ fontSize: `${qcfFontSize}px` }}
+                  >
+                    {tajweedLayout.rows.map((row, idx) => {
+                      if (row.type === 'surah-header') {
+                        const surahMeta = getSurahById(row.surah);
+                        return (
                           <div
-                            data-mushaf-text="true"
-                            className={`${fontClassName} text-center mb-1 select-text`}
+                            key={`qcf4-h-${row.surah}-${idx}`}
+                            className={`shrink-0 flex items-center justify-center ${
+                              tajweedLayout.isSpecialOpening
+                                ? 'mb-1'
+                                : idx > 0
+                                ? 'pt-1.5 pb-0.5'
+                                : 'pb-0.5'
+                            }`}
+                          >
+                            <div className="w-full max-w-[98%]">
+                              <IslamicFrame
+                                variant="tajweed"
+                                title={`سُورَةُ ${surahMeta.arabicName}`}
+                                surahNumber={surahMeta.id}
+                                verseCount={surahMeta.verseCount}
+                                isDark={paper.isDark}
+                                textColor={paper.text}
+                                compact
+                              />
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (row.type === 'basmala') {
+                        return (
+                          <div
+                            key={`qcf4-b-${row.surah}-${idx}`}
+                            data-qcf-basmala="true"
+                            className="font-amiri font-bold text-center shrink-0 flex items-center justify-center pt-0.5 pb-1"
                             style={{
-                              fontSize: `${Math.max(13, fitFontSize * 0.94)}px`,
-                              lineHeight: Math.min(fitLineHeight, 1.85),
+                              fontSize: `${Math.max(12.5, qcfFontSize * 0.62)}px`,
+                              lineHeight: 1.48,
                               color: paper.text,
                             }}
                           >
                             {BASMALA}
                           </div>
-                        )}
+                        );
+                      }
 
-                        <p
-                          data-mushaf-text="true"
-                          className={`${fontClassName} text-center`}
+                      const paletteName = getQcfTajweedPaletteName(pageNum, paper.isDark);
+                      return (
+                        <div
+                          key={`qcf4-l-${row.lineNumber}-${idx}`}
+                          data-qcf-line="true"
+                          data-qcf4-line="true"
+                          className="w-fit mx-auto flex items-center justify-center whitespace-nowrap leading-[1.3]"
                           style={{
-                            fontSize: `${fitFontSize}px`,
-                            lineHeight: fitLineHeight,
+                            fontFamily: `'${tajweedLayout.fontFamily}', 'Amiri Quran', serif`,
+                            fontPalette: paletteName,
                             color: paper.text,
-                            wordSpacing: '0.02em',
+                            letterSpacing: 0,
                           }}
                         >
-                          {seg.ayahs.map((ayah) => {
-                            const key = `${ayah.surahNumber}_${ayah.numberInSurah}`;
-                            const ayahHighlights = highlightsByAyah.get(key) ?? [];
+                          {row.tokens.map((tok, tIdx) => {
+                            const bg = getHighlightBg(tok.verseKey);
+                            const ayahObj = ayahLookup.get(tok.verseKey);
+                            return (
+                              <span
+                                key={`${tok.verseKey}-${tIdx}`}
+                                data-ayah-btn="true"
+                                role="button"
+                                tabIndex={-1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (ayahObj) onSelectAyah(ayahObj);
+                                }}
+                                className="inline-block cursor-pointer transition-colors hover:opacity-80 rounded-[3px]"
+                                style={{
+                                  backgroundColor: bg,
+                                  paddingInline: '0.015em',
+                                }}
+                              >
+                                {tok.code}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : useTajweedExactLines && tajweedRows ? (
+                  <div
+                    ref={contentRef}
+                    className={`w-full h-full flex flex-col ${
+                      isFatihah || isBaqarahStart
+                        ? 'justify-center gap-2 sm:gap-2.5'
+                        : 'justify-between'
+                    }`}
+                    style={{ fontSize: `${fitFontSize}px`, lineHeight: fitLineHeight }}
+                  >
+                    {tajweedRows.map((row, idx) => {
+                      if (row.type === 'surah-header') {
+                        const surahMeta = getSurahById(row.surah);
+                        return (
+                          <div
+                            key={`tj-h-${row.surah}-${idx}`}
+                            className={`shrink-0 flex items-center justify-center ${
+                              isFatihah || isBaqarahStart
+                                ? 'mb-1'
+                                : idx > 0
+                                ? 'pt-1.5 pb-0.5'
+                                : 'pb-0.5'
+                            }`}
+                          >
+                            <div className="w-full max-w-[98%]">
+                              <IslamicFrame
+                                variant="tajweed"
+                                title={`سُورَةُ ${surahMeta.arabicName}`}
+                                surahNumber={surahMeta.id}
+                                verseCount={surahMeta.verseCount}
+                                isDark={paper.isDark}
+                                textColor={paper.text}
+                                compact
+                              />
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (row.type === 'basmala') {
+                        return (
+                          <div
+                            key={`tj-b-${row.surah}-${idx}`}
+                            className={`${fontClassName} text-center shrink-0 flex items-center justify-center pt-0.5 pb-1 select-text`}
+                            style={{
+                              fontSize: `${Math.max(13, fitFontSize * 0.94)}px`,
+                              lineHeight: 1.48,
+                              color: paper.text,
+                            }}
+                          >
+                            {BASMALA}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={`tj-l-${row.lineNumber}-${idx}`}
+                          data-tajweed-line="true"
+                          data-tj-center={row.shouldCenter ? 'true' : 'false'}
+                          className={`${fontClassName} w-full flex items-center whitespace-nowrap ${
+                            row.shouldCenter ? 'justify-center' : 'justify-between'
+                          }`}
+                          style={{
+                            color: paper.text,
+                            gap: row.shouldCenter ? '0.38em' : undefined,
+                          }}
+                        >
+                          {row.tokens.map((tok, tIdx) => {
+                            const bgStyle = getHighlightBg(tok.verseKey);
+                            const ayahObj = ayahLookup.get(tok.verseKey);
+                            const ayahHighlights = highlightsByAyah.get(tok.verseKey) ?? [];
                             const hasNote = ayahHighlights.some(
                               (h) => h.note && h.note.trim().length > 0
                             );
-                            const tjSegs = tajweedMap?.get(key);
-                            const bgStyle = getHighlightBg(key);
 
-                            return (
-                              <span
-                                key={key}
-                                data-ayah-btn="true"
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onSelectAyah(ayah);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    onSelectAyah(ayah);
-                                  }
-                                }}
-                                className="rounded transition-colors cursor-pointer hover:opacity-85"
-                                style={{
-                                  backgroundColor: bgStyle,
-                                  boxDecorationBreak: 'clone',
-                                  WebkitBoxDecorationBreak: 'clone',
-                                }}
-                              >
-                                {tjSegs ? (
-                                  <QuranTajweedText
-                                    segments={tjSegs}
-                                    fallbackText={ayah.text}
-                                    isDark={paper.isDark}
-                                  />
-                                ) : (
-                                  ayah.text
-                                )}
-                                {ayah.isSajda && (
-                                  <span
-                                    className="whitespace-nowrap font-normal"
-                                    style={{ color: '#0E723B', fontSize: '0.82em' }}
-                                    title="موضع سجدة تلاوة"
-                                  >
-                                    {'\u2060\u2009۩'}
-                                  </span>
-                                )}
-                                <span className="whitespace-nowrap">
-                                  {'\u2060\u2009'}
+                            if (tok.type === 'end') {
+                              return (
+                                <span
+                                  key={`tj-e-${tok.verseKey}-${tIdx}`}
+                                  data-tj-tok="true"
+                                  data-ayah-btn="true"
+                                  role="button"
+                                  tabIndex={-1}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (ayahObj) onSelectAyah(ayahObj);
+                                  }}
+                                  className="inline-flex items-center shrink-0 cursor-pointer hover:opacity-85 rounded"
+                                  style={{ backgroundColor: bgStyle }}
+                                >
                                   <AyahMarker
-                                    number={ayah.numberInSurah}
+                                    number={tok.ayah}
                                     color={paper.isDark ? '#D9B96D' : '#1E3A2F'}
                                     hasNote={hasNote}
                                     noteColor={paper.isDark ? '#6CC7B4' : '#0B4F43'}
                                   />
-                                </span>{' '}
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <span
+                                key={`tj-w-${tok.verseKey}-${tIdx}`}
+                                data-tj-tok="true"
+                                data-ayah-btn="true"
+                                role="button"
+                                tabIndex={-1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (ayahObj) onSelectAyah(ayahObj);
+                                }}
+                                className="inline-block shrink-0 cursor-pointer transition-colors hover:opacity-85 rounded-[2px]"
+                                style={{ backgroundColor: bgStyle }}
+                              >
+                                <QuranTajweedText
+                                  segments={tok.segments}
+                                  fallbackText=""
+                                  isDark={paper.isDark}
+                                />
                               </span>
                             );
                           })}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div
+                    ref={contentRef}
+                    className={`w-full ${isFatihah || isBaqarahStart ? 'max-w-[92%] mx-auto' : ''}`}
+                    style={{ fontSize: `${fitFontSize}px`, lineHeight: fitLineHeight }}
+                  >
+                    {segments.map((seg) => {
+                      const surahMeta = getSurahById(seg.surah);
+                      const showSurahHeader = seg.start === 1;
+                      const showBasmala = showSurahHeader && seg.surah !== 1 && seg.surah !== 9;
+
+                      return (
+                        <div key={`${seg.surah}-${seg.start}`} className="mb-1 last:mb-0">
+                          {showSurahHeader && (
+                            <div className="my-1.5">
+                              <IslamicFrame
+                                variant="tajweed"
+                                title={`سُورَةُ ${surahMeta.arabicName}`}
+                                surahNumber={surahMeta.id}
+                                verseCount={surahMeta.verseCount}
+                                isDark={paper.isDark}
+                                textColor={paper.text}
+                                compact
+                              />
+                            </div>
+                          )}
+
+                          {showBasmala && (
+                            <div
+                              data-mushaf-text="true"
+                              className={`${fontClassName} text-center mb-1 select-text`}
+                              style={{
+                                fontSize: `${Math.max(13, fitFontSize * 0.94)}px`,
+                                lineHeight: Math.min(fitLineHeight, 1.85),
+                                color: paper.text,
+                              }}
+                            >
+                              {BASMALA}
+                            </div>
+                          )}
+
+                          <p
+                            data-mushaf-text="true"
+                            className={`${fontClassName} ${
+                              isFatihah ? 'text-center' : 'text-justify [text-align-last:center]'
+                            }`}
+                            style={{
+                              fontSize: `${fitFontSize}px`,
+                              lineHeight: fitLineHeight,
+                              color: paper.text,
+                            }}
+                          >
+                            {seg.ayahs.map((ayah) => {
+                              const key = `${ayah.surahNumber}_${ayah.numberInSurah}`;
+                              const ayahHighlights = highlightsByAyah.get(key) ?? [];
+                              const hasNote = ayahHighlights.some(
+                                (h) => h.note && h.note.trim().length > 0
+                              );
+                              const tjSegs = tajweedMap?.get(key);
+                              const bgStyle = getHighlightBg(key);
+
+                              return (
+                                <span
+                                  key={key}
+                                  data-ayah-btn="true"
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSelectAyah(ayah);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      onSelectAyah(ayah);
+                                    }
+                                  }}
+                                  className="rounded transition-colors cursor-pointer hover:opacity-85"
+                                  style={{
+                                    backgroundColor: bgStyle,
+                                    boxDecorationBreak: 'clone',
+                                    WebkitBoxDecorationBreak: 'clone',
+                                  }}
+                                >
+                                  {tjSegs ? (
+                                    <QuranTajweedText
+                                      segments={tjSegs}
+                                      fallbackText={ayah.text}
+                                      isDark={paper.isDark}
+                                    />
+                                  ) : (
+                                    ayah.text
+                                  )}
+                                  {ayah.isSajda && (
+                                    <span
+                                      className="whitespace-nowrap font-normal"
+                                      style={{ color: '#0E723B', fontSize: '0.82em' }}
+                                      title="موضع سجدة تلاوة"
+                                    >
+                                      {'\u2060\u2009۩'}
+                                    </span>
+                                  )}
+                                  <span className="whitespace-nowrap">
+                                    {'\u2060\u2009'}
+                                    <AyahMarker
+                                      number={ayah.numberInSurah}
+                                      color={paper.isDark ? '#D9B96D' : '#1E3A2F'}
+                                      hasNote={hasNote}
+                                      noteColor={paper.isDark ? '#6CC7B4' : '#0B4F43'}
+                                    />
+                                  </span>{' '}
+                                </span>
+                              );
+                            })}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {onOpenTajweedLegend && (
@@ -526,11 +943,11 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col px-2 sm:px-4 lg:px-5 pt-2 sm:pt-3 pb-1.5 sm:pb-2.5">
+        <div className="flex-1 min-h-0 flex flex-col px-1 sm:px-2.5 lg:px-3 pt-2 sm:pt-3 pb-1 sm:pb-2.5">
           {/* Heirloom Royal Lapis & Gold Madinah Mushaf Running Header */}
-          <div className="shrink-0 flex items-center justify-between gap-2 px-2 pb-1.5">
+          <div className="shrink-0 flex items-center justify-between gap-1.5 sm:gap-2 px-1.5 sm:px-2 pb-1 sm:pb-1.5">
             <span
-              className="text-[11px] sm:text-xs font-amiri font-bold whitespace-nowrap truncate"
+              className="text-[10.5px] sm:text-xs font-amiri font-bold whitespace-nowrap truncate"
               style={{ color: classicLapis }}
             >
               {getJuzArabicName(juzNum) || (juzNum ? `الجزء ${toArabicDigits(juzNum)}` : '')}
@@ -548,7 +965,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
                 style={{ backgroundColor: classicGold }}
               />
               <span
-                className="font-amiri font-bold text-sm sm:text-[16px] truncate"
+                className="font-amiri font-bold text-[13px] sm:text-[16px] truncate"
                 style={{ color: paper.text }}
               >
                 {primarySurah ? `سُورَةُ ${primarySurah.arabicName}` : ''}
@@ -566,7 +983,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
             </div>
 
             <span
-              className="text-[11px] sm:text-xs font-amiri font-bold tabular-nums whitespace-nowrap truncate"
+              className="text-[10.5px] sm:text-xs font-amiri font-bold tabular-nums whitespace-nowrap truncate"
               style={{ color: classicLapis }}
             >
               {hizbNum ? `الحزب ${toArabicDigits(hizbNum)}` : ''}
@@ -575,7 +992,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
 
           {/* Layered Royal Lapis-Blue & Antique Gold Tazhib Frame */}
           <div
-            className="flex-1 min-h-0 flex flex-col rounded-[5px] p-[5px] sm:p-[6px]"
+            className="flex-1 min-h-0 flex flex-col rounded-[5px] p-[4px] sm:p-[6px]"
             style={{
               backgroundImage: buildClassicBorderBg(paper.isDark),
               backgroundSize: '14px 14px',
@@ -584,7 +1001,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
             }}
           >
             <div
-              className="flex-1 min-h-0 flex flex-col rounded-[3px] p-[3px]"
+              className="flex-1 min-h-0 flex flex-col rounded-[3px] p-[2px] sm:p-[3px]"
               style={{
                 backgroundColor: paper.bg,
                 border: `1.25px solid ${classicGold}`,
@@ -592,8 +1009,9 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
             >
               <div
                 ref={containerRef}
-                className={`relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden rounded-[2px] px-2.5 sm:px-5 ${
-                  isFatihah || isBaqarahStart ? 'py-5 sm:py-7' : 'py-1.5 sm:py-2.5'
+                data-mushaf-frame="true"
+                className={`relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden rounded-[2px] px-1.5 sm:px-2.5 ${
+                  isFatihah || isBaqarahStart ? 'py-4 sm:py-7' : 'pt-2.5 sm:pt-3 pb-2 sm:pb-2.5'
                 }`}
                 style={{
                   border: `1px solid ${classicSoftBorder}`,
@@ -637,7 +1055,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
                             : 'pb-0.5'
                         }`}
                       >
-                        <div className="w-full max-w-[97%]">
+                        <div className="w-full max-w-[98%]">
                           <IslamicFrame
                             variant="classic"
                             title={`سُورَةُ ${surahMeta.arabicName}`}
@@ -658,9 +1076,10 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
                     return (
                       <div
                         key={`b-${row.surah}-${idx}`}
-                        className="font-amiri font-bold text-center shrink-0 flex items-center justify-center pt-0.5 pb-1.5"
+                        data-qcf-basmala="true"
+                        className="font-amiri font-bold text-center shrink-0 flex items-center justify-center pt-0.5 pb-1"
                         style={{
-                          fontSize: `${Math.max(13.5, qcfFontSize * 0.63)}px`,
+                          fontSize: `${Math.max(12.5, qcfFontSize * 0.62)}px`,
                           lineHeight: 1.48,
                           color: paper.text,
                         }}
@@ -674,7 +1093,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
                     <div
                       key={`l-${row.lineNumber}-${idx}`}
                       data-qcf-line="true"
-                      className="flex items-center justify-center whitespace-nowrap leading-[1.3]"
+                      className="w-fit mx-auto flex items-center justify-center whitespace-nowrap leading-[1.3]"
                       style={{
                         fontFamily: `'${madinahLayout.fontFamily}', 'Amiri Quran', serif`,
                         color: paper.text,
@@ -694,7 +1113,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
                               e.stopPropagation();
                               if (ayahObj) onSelectAyah(ayahObj);
                             }}
-                            className="inline-block cursor-pointer transition-colors hover:opacity-80 rounded-[3px] px-[0.04em]"
+                            className="inline-block cursor-pointer transition-colors hover:opacity-80 rounded-[3px]"
                             style={{
                               backgroundColor: bg,
                               color: tok.isEnd ? frameColor : paper.text,
@@ -836,14 +1255,14 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
           </div>
 
           {/* Heirloom Lapis & Gold Octagonal Page Number Medallion Footer */}
-          <div className="shrink-0 flex items-center justify-center gap-2.5 pt-1.5">
+          <div className="shrink-0 flex items-center justify-center gap-2 sm:gap-2.5 pt-1 sm:pt-1.5">
             <span
               aria-hidden="true"
-              className="w-10 sm:w-14 h-px opacity-45"
+              className="w-8 sm:w-14 h-px opacity-45"
               style={{ backgroundColor: classicGold }}
             />
             <span
-              className="inline-flex items-center justify-center text-[12px] sm:text-[13px] font-amiri font-bold tabular-nums px-3.5 py-0.5 rounded-[4px] leading-tight"
+              className="inline-flex items-center justify-center text-[11.5px] sm:text-[13px] font-amiri font-bold tabular-nums px-3 sm:px-3.5 py-0.5 rounded-[4px] leading-tight"
               style={{
                 color: '#F7F1E1',
                 backgroundColor: paper.isDark ? '#10283D' : '#1B3B5A',
@@ -855,7 +1274,7 @@ const MushafSheet: React.FC<MushafSheetProps> = ({
             </span>
             <span
               aria-hidden="true"
-              className="w-10 sm:w-14 h-px opacity-45"
+              className="w-8 sm:w-14 h-px opacity-45"
               style={{ backgroundColor: classicGold }}
             />
           </div>
@@ -892,6 +1311,8 @@ interface QuranBookViewProps {
   highlightsByAyah: Map<string, HighlightModel[]>;
   tajweedEnabled: boolean;
   tajweedLoading: boolean;
+  rightTajweedLayout?: MadinahPageLayout | null;
+  leftTajweedLayout?: MadinahPageLayout | null;
   rightTajweedMap?: Map<string, TajweedSegment[]>;
   leftTajweedMap?: Map<string, TajweedSegment[]>;
   onToggleTajweed: () => void;
@@ -926,6 +1347,8 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
   highlightsByAyah,
   tajweedEnabled,
   tajweedLoading,
+  rightTajweedLayout = null,
+  leftTajweedLayout = null,
   rightTajweedMap,
   leftTajweedMap,
   onToggleTajweed,
@@ -977,7 +1400,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 h-[100dvh] w-screen overflow-hidden flex flex-col"
+      className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       style={{
         backgroundColor: paper.isDark ? '#090D0B' : '#E5DFD0',
       }}
@@ -992,9 +1415,9 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
             : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
       >
-        <div className="mx-auto max-w-6xl px-3 sm:px-6 pt-2.5">
+        <div className="mx-auto max-w-6xl px-2 sm:px-6 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <div
-            className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 shadow-lg backdrop-blur-md"
+            className="flex items-center justify-between gap-1.5 sm:gap-2 rounded-2xl border px-2 sm:px-3 py-1.5 sm:py-2 shadow-lg backdrop-blur-md"
             style={{
               backgroundColor: paper.isDark
                 ? 'rgba(16, 22, 20, 0.92)'
@@ -1004,7 +1427,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
             }}
           >
             {/* Right cluster: Back + Index */}
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={onExitBookMode}
@@ -1019,12 +1442,12 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
                 type="button"
                 onClick={onOpenJump}
                 aria-label="الفهرس والانتقال السريع"
-                className="h-9 px-2.5 rounded-xl border flex items-center gap-1.5 hover:opacity-85 cursor-pointer min-w-0"
+                className="h-9 px-2 sm:px-2.5 rounded-xl border flex items-center gap-1 sm:gap-1.5 hover:opacity-85 cursor-pointer min-w-0"
                 style={{ borderColor: paper.border }}
               >
-                <List className="w-4 h-4 shrink-0" style={{ color: paper.frame }} />
+                <List className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" style={{ color: paper.frame }} />
                 <div className="text-right min-w-0 leading-tight">
-                  <div className="text-xs font-bold truncate">
+                  <div className="text-[11px] sm:text-xs font-bold truncate">
                     {primarySurah ? `سورة ${primarySurah.arabicName}` : 'الفهرس'}
                   </div>
                   <div className="text-[10px] tabular-nums truncate" style={{ color: paper.muted }}>
@@ -1037,9 +1460,9 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
             </div>
 
             {/* Left cluster: Two-Mushaf Switcher (عادي | مجوّد), Spread, Bookmark, Display */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <div
-                className="inline-flex h-9 rounded-xl border p-0.5 text-xs font-bold"
+                className="inline-flex h-9 rounded-xl border p-0.5 text-[11px] sm:text-xs font-bold"
                 style={{ borderColor: paper.border }}
                 role="group"
                 aria-label="اختيار المصحف"
@@ -1051,7 +1474,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
                   }}
                   aria-pressed={!tajweedEnabled}
                   aria-label="المصحف العادي غير المجود"
-                  className={`px-2.5 rounded-[9px] transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 rounded-[9px] transition-colors cursor-pointer whitespace-nowrap ${
                     !tajweedEnabled
                       ? 'bg-[var(--primary)] text-white dark:text-[#0D1311]'
                       : 'opacity-70 hover:opacity-100'
@@ -1066,7 +1489,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
                   }}
                   aria-pressed={tajweedEnabled}
                   aria-label="مصحف التجويد الملوّن"
-                  className={`px-2.5 rounded-[9px] transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 rounded-[9px] transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                     tajweedEnabled
                       ? 'bg-[#0E723B] text-white'
                       : 'opacity-70 hover:opacity-100'
@@ -1165,6 +1588,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
             playingAyahKey={playingAyahKey}
             highlightsByAyah={highlightsByAyah}
             tajweedEnabled={tajweedEnabled}
+            tajweedLayout={rightTajweedLayout}
             tajweedMap={rightTajweedMap}
             onSelectAyah={onSelectAyah}
             spineSide={isSpreadActive ? 'right' : null}
@@ -1186,6 +1610,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
               playingAyahKey={playingAyahKey}
               highlightsByAyah={highlightsByAyah}
               tajweedEnabled={tajweedEnabled}
+              tajweedLayout={leftTajweedLayout}
               tajweedMap={leftTajweedMap}
               onSelectAyah={onSelectAyah}
               spineSide="left"
@@ -1244,9 +1669,9 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
           chromeVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
         }`}
       >
-        <div className="mx-auto max-w-lg px-4 pb-3 flex justify-center">
+        <div className="mx-auto max-w-lg px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] flex justify-center">
           <div
-            className="pointer-events-auto flex items-center gap-3 rounded-full border px-4 py-1.5 text-xs font-medium shadow-lg backdrop-blur-md"
+            className="pointer-events-auto flex items-center gap-2.5 sm:gap-3 rounded-full border px-3.5 sm:px-4 py-1 text-xs font-medium shadow-lg backdrop-blur-md"
             style={{
               backgroundColor: paper.isDark
                 ? 'rgba(16, 22, 20, 0.90)'
@@ -1259,14 +1684,14 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
               type="button"
               onClick={onPrevPage}
               disabled={pageNum <= 1}
-              className="hover:text-[var(--primary)] disabled:opacity-30 cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-1 hover:text-[var(--primary)] disabled:opacity-30 cursor-pointer whitespace-nowrap"
             >
               السابقة
             </button>
             <button
               type="button"
               onClick={onOpenJump}
-              className="tabular-nums font-bold hover:opacity-80 cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-1 tabular-nums font-bold hover:opacity-80 cursor-pointer whitespace-nowrap"
               style={{ color: paper.text }}
             >
               {toArabicDigits(pageNum)} / {toArabicDigits(604)}
@@ -1275,7 +1700,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
               type="button"
               onClick={onNextPage}
               disabled={isSpreadActive && leftPageNum ? leftPageNum >= 604 : pageNum >= 604}
-              className="hover:text-[var(--primary)] disabled:opacity-30 cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-1 hover:text-[var(--primary)] disabled:opacity-30 cursor-pointer whitespace-nowrap"
             >
               التالية
             </button>
@@ -1283,7 +1708,7 @@ export const QuranBookView: React.FC<QuranBookViewProps> = ({
             <button
               type="button"
               onClick={onLogWirdPage}
-              className="inline-flex items-center gap-1 font-bold hover:opacity-85 cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-1 inline-flex items-center gap-1 font-bold hover:opacity-85 cursor-pointer whitespace-nowrap"
               style={{ color: paper.isDark ? '#6CC7B4' : '#0B4F43' }}
             >
               <Plus className="w-3.5 h-3.5" />

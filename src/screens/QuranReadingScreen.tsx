@@ -70,6 +70,9 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
   const [madinahLayouts, setMadinahLayouts] = useState<Map<number, MadinahPageLayout>>(
     () => new Map()
   );
+  const [tajweedLayouts, setTajweedLayouts] = useState<Map<number, MadinahPageLayout>>(
+    () => new Map()
+  );
   const [loading, setLoading] = useState(true);
   const [tafsirReady, setTafsirReady] = useState(false);
 
@@ -170,43 +173,101 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
     };
   }, [pageNum, rightPageNum, leftPageNum, focusAyah]);
 
-  // Load official KFGQPC 15-line Madinah Mushaf page layout & font when in book mode (non-tajweed)
+  // Load official KFGQPC 15-line Madinah Mushaf page layouts & verified fonts in book mode.
+  // - Classic mode: QCF v1 (`code_v1`) non-colored calligraphy.
+  // - Tajweed mode: QCF v4 COLRv1 (`mushaf=19`, `code_v2`) with scholarly-verified baked Tajweed colors.
   useEffect(() => {
-    if (!isBookMode || tajweedEnabled) return;
+    if (!isBookMode) return;
     let active = true;
     const targets = [rightPageNum];
     if (leftPageNum) targets.push(leftPageNum);
 
-    targets.forEach((p) => {
-      if (madinahLayouts.has(p)) return;
-      madinahPageService
-        .loadPage(p)
-        .then((layout) => {
-          if (!active || !layout) return;
-          setMadinahLayouts((prev) => {
-            if (prev.has(p)) return prev;
-            const next = new Map(prev);
-            next.set(p, layout);
-            return next;
-          });
-        })
-        .catch(() => undefined);
-    });
+    if (!tajweedEnabled) {
+      targets.forEach((p) => {
+        const cachedFull = madinahPageService.getCached(p);
+        if (cachedFull && madinahLayouts.has(p)) return;
+        madinahPageService
+          .loadPage(p)
+          .then((layout) => {
+            if (!active || !layout) return;
+            setMadinahLayouts((prev) => {
+              if (prev.has(p)) return prev;
+              const next = new Map(prev);
+              next.set(p, layout);
+              return next;
+            });
+          })
+          .catch(() => undefined);
+      });
 
-    // Silently prefetch adjacent pages for instant page turns
-    const neighbors = [rightPageNum + 1, rightPageNum + 2, rightPageNum - 1, rightPageNum - 2].filter(
-      (n) => n >= 1 && n <= TOTAL_QURAN_PAGES && !targets.includes(n)
-    );
-    madinahPageService.prefetch(neighbors);
+      const neighbors = [rightPageNum + 1, rightPageNum + 2, rightPageNum - 1, rightPageNum - 2].filter(
+        (n) => n >= 1 && n <= TOTAL_QURAN_PAGES && !targets.includes(n)
+      );
+      madinahPageService.prefetch(neighbors);
+    } else {
+      const missingV4 = targets.filter(
+        (p) => !(madinahPageService.getCachedTajweed(p) && tajweedLayouts.has(p))
+      );
+      if (missingV4.length > 0) {
+        setTajweedLoading(true);
+        Promise.all(
+          missingV4.map(async (p) => ({
+            page: p,
+            layout: await madinahPageService.loadTajweedPage(p),
+          }))
+        )
+          .then((results) => {
+            if (!active) return;
+            setTajweedLayouts((prev) => {
+              const next = new Map(prev);
+              for (const r of results) {
+                if (r.layout) next.set(r.page, r.layout);
+              }
+              return next;
+            });
+          })
+          .finally(() => {
+            if (active) setTajweedLoading(false);
+          });
+      }
+
+      // Also keep lightweight v1 layout only if v4 fails offline
+      targets.forEach((p) => {
+        if (madinahLayouts.has(p)) return;
+        madinahPageService
+          .loadLayoutOnly(p)
+          .then((layout) => {
+            if (!active || !layout) return;
+            setMadinahLayouts((prev) => {
+              if (prev.has(p)) return prev;
+              const next = new Map(prev);
+              next.set(p, layout);
+              return next;
+            });
+          })
+          .catch(() => undefined);
+      });
+
+      const neighbors = [rightPageNum + 1, rightPageNum + 2, rightPageNum - 1, rightPageNum - 2].filter(
+        (n) => n >= 1 && n <= TOTAL_QURAN_PAGES && !targets.includes(n)
+      );
+      madinahPageService.prefetchTajweed(neighbors);
+    }
 
     return () => {
       active = false;
     };
-  }, [isBookMode, tajweedEnabled, rightPageNum, leftPageNum, madinahLayouts]);
+  }, [isBookMode, tajweedEnabled, rightPageNum, leftPageNum, madinahLayouts, tajweedLayouts]);
 
-  // Load verified Tajweed markup when toggled on (with offline retry guard)
+  // Load Al-Quran Cloud Tajweed markup for Ayah & Tafsir list view (and offline fallback)
   useEffect(() => {
     if (!tajweedEnabled) return;
+    if (isBookMode) {
+      // Only fetch text fallback if official QCF V4 font isn't loaded for this page
+      const hasAllV4 =
+        tajweedLayouts.has(rightPageNum) && (!leftPageNum || tajweedLayouts.has(leftPageNum));
+      if (hasAllV4) return;
+    }
     let active = true;
     const pagesToLoad = [rightPageNum];
     if (leftPageNum) pagesToLoad.push(leftPageNum);
@@ -245,7 +306,7 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
     return () => {
       active = false;
     };
-  }, [tajweedEnabled, rightPageNum, leftPageNum, tajweedPages, showToast]);
+  }, [isBookMode, tajweedEnabled, rightPageNum, leftPageNum, tajweedPages, tajweedLayouts, showToast]);
 
   const goPrevPage = useCallback(() => {
     const step = isSpreadActive ? 2 : 1;
@@ -427,6 +488,8 @@ export const QuranReadingScreen: React.FC<QuranReadingScreenProps> = ({
           leftSegments={facingSegments}
           rightMadinahLayout={madinahLayouts.get(rightPageNum) ?? null}
           leftMadinahLayout={leftPageNum ? madinahLayouts.get(leftPageNum) ?? null : null}
+          rightTajweedLayout={tajweedLayouts.get(rightPageNum) ?? null}
+          leftTajweedLayout={leftPageNum ? tajweedLayouts.get(leftPageNum) ?? null : null}
           isSpreadActive={isSpreadActive}
           twoPageSpreadPref={twoPageSpread}
           onToggleTwoPageSpread={() => setTwoPageSpread(!twoPageSpread)}

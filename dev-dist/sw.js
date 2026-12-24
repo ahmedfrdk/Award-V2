@@ -77,11 +77,8 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
    * See https://goo.gl/S9QRab
    */
   workbox.precacheAndRoute([{
-    "url": "registerSW.js",
-    "revision": "3ca0b8505b4bec776b69afdba2768812"
-  }, {
     "url": "/index.html",
-    "revision": "0.i37egnhrh68"
+    "revision": "0.6kmisbk6idg"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
@@ -107,6 +104,24 @@ define(['./workbox-b1bafff1'], (function (workbox) { 'use strict';
   }), 'GET');
   workbox.registerRoute(/^https:\/\/verses\.quran\.foundation\/fonts\/quran\/hafs\/v1\/woff2\/.*/i, new workbox.CacheFirst({
     "cacheName": "qcf-v1-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 604,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^https:\/\/verses\.quran\.foundation\/fonts\/quran\/hafs\/v2\/woff2\/.*/i, new workbox.CacheFirst({
+    "cacheName": "qcf-v2-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 604,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^https:\/\/verses\.quran\.foundation\/fonts\/quran\/hafs\/v4\/colrv1\/woff2\/.*/i, new workbox.CacheFirst({
+    "cacheName": "qcf-v4-tajweed-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({
       maxEntries: 604,
       maxAgeSeconds: 31536000

@@ -101,6 +101,34 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /^https:\/\/verses\.quran\.foundation\/fonts\/quran\/hafs\/v2\/woff2\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'qcf-v2-fonts-cache',
+              expiration: {
+                maxEntries: 604,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/verses\.quran\.foundation\/fonts\/quran\/hafs\/v4\/colrv1\/woff2\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'qcf-v4-tajweed-fonts-cache',
+              expiration: {
+                maxEntries: 604,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
             urlPattern: /^https:\/\/api\.quran\.com\/api\/v4\/verses\/by_page\/.*/i,
             handler: 'CacheFirst',
             options: {

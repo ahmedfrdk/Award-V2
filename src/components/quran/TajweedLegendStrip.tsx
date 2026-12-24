@@ -29,7 +29,7 @@ export const TajweedLegendStrip: React.FC<TajweedLegendStripProps> = ({
       title="اضغط لعرض شرح مفصّل لأحكام وألوان التجويد"
       className="w-full shrink-0 grid items-center py-1 px-1 text-right cursor-pointer hover:opacity-85 transition-opacity border-t"
       style={{
-        gridTemplateColumns: '1.08fr 1.04fr 1.36fr 0.62fr',
+        gridTemplateColumns: TAJWEED_LEGEND_COLUMNS.map((c) => c.compactWidth).join(' '),
         backgroundColor: bg,
         borderColor,
         color: textColor,
@@ -55,7 +55,7 @@ export const TajweedLegendStrip: React.FC<TajweedLegendStripProps> = ({
                   className="w-[7px] h-[7px] sm:w-2 sm:h-2 rounded-full shrink-0"
                   style={{ backgroundColor: dotColor }}
                 />
-                <span className="truncate text-[7.6px] sm:hidden">{item.shortMobile}</span>
+                <span className="truncate text-[7.5px] sm:hidden">{item.shortMobile}</span>
                 <span className="hidden sm:inline truncate text-[9.5px]">{item.label}</span>
               </span>
             );

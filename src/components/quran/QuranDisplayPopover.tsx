@@ -199,14 +199,10 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
           </div>
         </div>
 
-        {/* Font Picker (applies to Tafsir list, Tajweed, and offline fallback) */}
-        {(quranReadingMode === 'verses' || tajweedEnabled) && (
+        {/* Font Picker (applies to Ayah & Tafsir list view; book modes use official KFGQPC fonts) */}
+        {quranReadingMode === 'verses' && (
           <div className="space-y-2">
-            <div className="text-xs font-medium text-[var(--ink-muted)]">
-              {tajweedEnabled && quranReadingMode !== 'verses'
-                ? 'خط مصحف التجويد'
-                : 'خط الآيات'}
-            </div>
+            <div className="text-xs font-medium text-[var(--ink-muted)]">خط الآيات</div>
             <div className="space-y-1.5">
               {QURAN_FONTS.map((font) => {
                 const active = quranFontId === font.id;
@@ -290,7 +286,10 @@ export const QuranDisplayPopover: React.FC<QuranDisplayPopoverProps> = ({
 
         {quranReadingMode !== 'verses' && (
           <p className="text-[11px] text-[var(--ink-muted)] bg-[var(--canvas)] rounded-xl px-3.5 py-2.5 border border-[var(--line)] leading-relaxed">
-            يُعرض <strong>مصحف المدينة المنورة</strong> بخط مجمع الملك فهد الأصلي (15 سطراً في كل صفحة) ويضبط حجمه تلقائياً ليملأ الشاشة دون أي تمرير.
+            يعرض <strong>مصحف المدينة المنورة</strong> النسخة الرسمية المعتمدة من{' '}
+            <strong>مجمع الملك فهد ومؤسسة القرآن الكريم</strong> بترتيب <strong>15 سطراً</strong>:{' '}
+            الإصدار المحدّث <strong>QCF V2</strong> (طبعة ١٤٢١/١٤٢٣ هـ) للمصحف العادي، والإصدار{' '}
+            <strong>QCF V4</strong> لمصحف التجويد بألوانه المدمجة والمراجعة داخل الخط نفسه.
           </p>
         )}
 

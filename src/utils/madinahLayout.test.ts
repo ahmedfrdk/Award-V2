@@ -94,3 +94,24 @@ test('Page 604 (3 surahs) assigns exact header and Basmala slots for 112, 113, 1
 test('Returns null on empty verse list', () => {
   assert.equal(buildMadinahPageLayout(1, []), null);
 });
+
+test('Edition v2 uses QCF2 font family and prefers code_v2 tokens', () => {
+  const sample: QdcRawVerse[] = [
+    {
+      verse_key: '4:24',
+      words: [
+        { char_type_name: 'word', code_v1: 'OLD', code_v2: 'NEW_V2', line_number: 1 },
+        { char_type_name: 'end', code_v1: 'OLD_E', code_v2: 'END_V2', line_number: 1 },
+      ],
+    },
+  ];
+  const layout = buildMadinahPageLayout(82, sample, 'v2');
+  assert.ok(layout);
+  assert.equal(layout.fontFamily, 'QCF2_P082');
+  const firstRow = layout.rows[0];
+  assert.equal(firstRow.type, 'text');
+  if (firstRow.type === 'text') {
+    assert.equal(firstRow.tokens[0].code, 'NEW_V2');
+    assert.equal(firstRow.tokens[1].code, 'END_V2');
+  }
+});
